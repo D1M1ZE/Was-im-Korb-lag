@@ -6,6 +6,8 @@
 //               der Produktwerte zum Zeitpunkt der Buchung.
 //   meta      – Schlüssel/Wert (z. B. Datum des letzten Backups)
 
+import { normalizeProduct } from './calc.js';
+
 const DB_NAME = 'korb';
 const DB_VERSION = 1;
 
@@ -49,7 +51,7 @@ async function store(name, mode = 'readonly') {
 }
 
 export async function getProduct(id) {
-  return wrap((await store('products')).get(id));
+  return normalizeProduct(await wrap((await store('products')).get(id)));
 }
 
 export async function putProduct(product) {
@@ -64,13 +66,17 @@ export async function deleteProduct(id) {
 }
 
 export async function allProducts() {
-  return wrap((await store('products')).getAll());
+  return (await wrap((await store('products')).getAll())).map(normalizeProduct);
 }
 
 export async function addEntry(entry) {
   const id = await wrap((await store('entries', 'readwrite')).add(entry));
   entry.id = id;
   return entry;
+}
+
+export async function putEntry(entry) {
+  return wrap((await store('entries', 'readwrite')).put(entry));
 }
 
 export async function deleteEntry(id) {

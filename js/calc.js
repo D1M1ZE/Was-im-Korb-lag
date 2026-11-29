@@ -1,16 +1,38 @@
 // Berechnungen. Reine Funktionen, keine Seiteneffekte.
 
-// Nährwertfelder pro 100 g (bzw. 100 ml). Reihenfolge = Reihenfolge in Formular/Export.
-export const NUTRIENTS = [
-  { key: 'fat', label: 'Fett', unit: 'g' },
-  { key: 'satFat', label: 'davon ges. Fettsäuren', unit: 'g' },
-  { key: 'carbs', label: 'Kohlenhydrate', unit: 'g' },
-  { key: 'sugar', label: 'davon Zucker', unit: 'g' },
-  { key: 'fiber', label: 'Ballaststoffe', unit: 'g' },
-  { key: 'protein', label: 'Eiweiß', unit: 'g' },
-  { key: 'salt', label: 'Salz', unit: 'g' },
-  { key: 'alcohol', label: 'Alkohol', unit: '% vol' },
-];
+import { NUTRIENTS, ETHANOL_DENSITY } from './nutrients.js';
+
+// Buchungsarten
+export const TYPES = {
+  purchase: 'Einkauf',
+  loose: 'Ohne Barcode',
+  meal: 'Auswärts',
+  waste: 'Weggeworfen',
+};
+
+// Vorzeichen in Summen: Weggeworfenes wird abgezogen.
+export function sign(entry) {
+  return entry.type === 'waste' ? -1 : 1;
+}
+
+// Bringt Produkte aus älteren Versionen in das aktuelle Format
+// (früher: kcal100, fat100, … direkt am Produkt).
+export function normalizeProduct(p) {
+  if (!p) return p;
+  if (!p.per100) {
+    p.per100 = {};
+    for (const n of NUTRIENTS) {
+      const v = p[n.key + '100'];
+      if (v != null && v !== '' && n.key !== 'alcohol') p.per100[n.key] = Number(v);
+      delete p[n.key + '100'];
+    }
+    if (p.alcohol100 != null) p.alcoholVol = p.alcohol100;
+    delete p.alcohol100;
+  }
+  if (!p.kind) p.kind = 'barcode';
+  if (p.edible == null) p.edible = 1;
+  return p;
+}
 
 // Gramm, auf die sich die Nährwerte beziehen: Abtropfgewicht, falls angegeben.
 export function effectiveGrams(product) {
@@ -18,24 +40,32 @@ export function effectiveGrams(product) {
   return d > 0 ? d : Number(product.grams) || 0;
 }
 
-// Snapshot der für die Berechnung relevanten Produktwerte. Wird in jeder
-// Buchung gespeichert, damit spätere Änderungen am Produkt alte Buchungen
-// nicht verändern.
-export function snapshot(product) {
-  const s = {
-    name: product.name,
-    brand: product.brand || '',
-    grams: Number(product.grams) || 0,
-    drainedGrams: Number(product.drainedGrams) || 0,
-    edible: product.edible == null ? 1 : Number(product.edible),
-    kcal100: Number(product.kcal100) || 0,
-    isAlcohol: !!product.isAlcohol,
-  };
-  for (const n of NUTRIENTS) {
-    const v = product[n.key + '100'];
-    s[n.key + '100'] = v === '' || v == null ? null : Number(v);
+// Vollständiges Nährwertprofil pro 100 g: Werte des Referenz-Lebensmittels,
+// überschrieben von den Werten des Produkts (Packungsangaben / eigene Eingaben).
+export function profileFor(product, ref) {
+  const per100 = { ...(ref ? ref.values : {}) };
+  const own = product.per100 || {};
+  for (const k in own) {
+    if (own[k] != null && own[k] !== '') per100[k] = Number(own[k]);
   }
-  return s;
+  // Salz von der Packung → Natrium passend dazu
+  if (own.salt != null && own.sodium == null) per100.sodium = Math.round(own.salt / 2.5 * 1000 * 10) / 10;
+  if (own.sodium != null && own.salt == null) per100.salt = Math.round(own.sodium * 2.5 / 1000 * 1000) / 1000;
+  if (product.alcoholVol != null && product.alcoholVol !== '') {
+    per100.alcohol = Math.round(Number(product.alcoholVol) * ETHANOL_DENSITY * 100) / 100;
+  }
+  return per100;
+}
+
+// Absolute Mengen für eine Menge in Gramm.
+export function amountsFor(grams, edible, per100) {
+  const out = {};
+  const g = grams * edible;
+  for (const k in per100) {
+    if (per100[k] == null) continue;
+    out[k] = Math.round((g * per100[k]) / 100 * 1000) / 1000;
+  }
+  return out;
 }
 
 // kcal = Gramm × essbarer Anteil × kcal pro 100 g / 100
@@ -43,33 +73,37 @@ export function kcalFor(grams, edible, kcal100) {
   return (grams * edible * kcal100) / 100;
 }
 
-// Nährwerte in Gramm für eine Menge. Alkohol: % vol → Gramm Alkohol
-// (Dichte von Ethanol 0,789 g/ml; ml ≈ g beim Getränk).
-export function nutrientsFor(grams, edible, snap) {
-  const out = {};
-  const g = grams * edible;
-  for (const n of NUTRIENTS) {
-    const v = snap[n.key + '100'];
-    if (v == null) continue;
-    out[n.key] = n.key === 'alcohol' ? (g * v / 100) * 0.789 : (g * v) / 100;
-  }
-  return out;
-}
-
-// Erzeugt eine Kauf-Buchung aus einem Produkt.
-export function purchaseEntry(product, now = new Date()) {
-  const snap = snapshot(product);
-  const grams = effectiveGrams(product);
-  return {
-    type: 'purchase',
+// Erzeugt eine Buchung.
+//   type:    purchase | loose | waste | meal
+//   grams:   Menge (bei purchase automatisch aus dem Produkt)
+//   per100:  Nährwertprofil (aus profileFor oder Snapshot eines Kaufs)
+//   kcal:    nur bei meal (geschätzte kcal)
+export function makeEntry({ type, product, per100, refName, grams, edible, kcal, now = new Date() }) {
+  const e = {
+    type,
     productId: product.id,
     ts: now.toISOString(),
     date: localDate(now),
-    grams,
-    snap,
-    kcal: round1(kcalFor(grams, snap.edible, snap.kcal100)),
-    nutrients: roundAll(nutrientsFor(grams, snap.edible, snap)),
+    snap: {
+      name: product.name,
+      brand: product.brand || '',
+      kind: product.kind,
+      edible: edible != null ? edible : (product.edible == null ? 1 : Number(product.edible)),
+      isAlcohol: !!product.isAlcohol,
+      refName: refName || '',
+    },
   };
+  if (type === 'meal') {
+    e.grams = null;
+    e.kcal = round1(Number(kcal) || 0);
+    e.n = { kcal: e.kcal };
+    return e;
+  }
+  e.grams = type === 'purchase' ? effectiveGrams(product) : Number(grams) || 0;
+  e.snap.per100 = per100;
+  e.n = amountsFor(e.grams, e.snap.edible, per100);
+  e.kcal = round1(e.n.kcal || 0);
+  return e;
 }
 
 export function localDate(d = new Date()) {
@@ -83,10 +117,24 @@ export function round1(x) {
   return Math.round(x * 10) / 10;
 }
 
-function roundAll(obj) {
-  const o = {};
-  for (const k in obj) o[k] = Math.round(obj[k] * 100) / 100;
-  return o;
+// Summiert Nährwerte über Buchungen (Weggeworfenes negativ).
+// coverage[k] = Anteil der kcal, für die der Wert bekannt ist (0–1).
+export function totals(entries) {
+  const sum = {};
+  const kcalWith = {};
+  let kcalAll = 0;
+  for (const e of entries) {
+    const s = sign(e);
+    const kcal = (e.n && e.n.kcal) || 0;
+    kcalAll += s * kcal;
+    for (const k in e.n || {}) {
+      sum[k] = (sum[k] || 0) + s * e.n[k];
+      kcalWith[k] = (kcalWith[k] || 0) + s * kcal;
+    }
+  }
+  const coverage = {};
+  for (const k in sum) coverage[k] = kcalAll > 0 ? Math.min(1, Math.max(0, kcalWith[k] / kcalAll)) : 0;
+  return { sum, coverage, kcal: kcalAll };
 }
 
 // Erkennt Multipack-Angaben wie "6 x 1,5 l", "4x125g", "10 × 25 g".

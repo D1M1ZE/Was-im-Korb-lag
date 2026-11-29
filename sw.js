@@ -1,6 +1,6 @@
 // Service Worker: hält die App offline verfügbar.
 // Bei Änderungen an den Dateien VERSION erhöhen, damit Handys das Update laden.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = 'korb-' + VERSION;
 const FILES = [
   './',
@@ -11,6 +11,9 @@ const FILES = [
   'js/calc.js',
   'js/off.js',
   'js/scanner.js',
+  'js/nutrients.js',
+  'js/refdb.js',
+  'js/foods.js',
   'vendor/zxing.min.js',
   'manifest.webmanifest',
   'icons/icon-192.png',
@@ -34,7 +37,14 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   // Nur eigene Dateien aus dem Cache; Open Food Facts immer live.
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  // Cache zuerst; was noch fehlt (z. B. data/sr28.json), beim ersten Abruf merken.
   e.respondWith(
-    caches.match(e.request, { ignoreSearch: true }).then((hit) => hit || fetch(e.request)),
+    caches.match(e.request, { ignoreSearch: true }).then((hit) => hit || fetch(e.request).then((res) => {
+      if (res.ok) {
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put(e.request, copy));
+      }
+      return res;
+    })),
   );
 });

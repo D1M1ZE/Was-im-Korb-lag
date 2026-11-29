@@ -3,6 +3,7 @@
 // Speichern immer zur Kontrolle angezeigt.
 
 import { parseMultipack } from './calc.js';
+import { NUTRIENTS } from './nutrients.js';
 
 const FIELDS = [
   'product_name', 'product_name_de', 'generic_name_de', 'brands',
@@ -38,12 +39,21 @@ function num(v) {
   return Number.isFinite(n) ? n : null;
 }
 
+function round(v) {
+  return Math.round(v * 1000) / 1000;
+}
+
 // Wandelt die OFF-Antwort in unser Produktformat um.
 export function mapProduct(barcode, p) {
   const n = p.nutriments || {};
-  let kcal = num(n['energy-kcal_100g']);
-  if (kcal == null && num(n.energy_100g) != null) {
-    kcal = Math.round(num(n.energy_100g) / 4.184); // kJ → kcal
+  const per100 = {};
+  for (const def of NUTRIENTS) {
+    if (!def.off) continue;
+    const v = num(n[def.off + '_100g']);
+    if (v != null) per100[def.key] = round(v * (def.offFactor || 1));
+  }
+  if (per100.kcal == null && num(n.energy_100g) != null) {
+    per100.kcal = Math.round(num(n.energy_100g) / 4.184); // kJ → kcal
   }
 
   // Packungsgröße in g bzw. ml
@@ -53,8 +63,8 @@ export function mapProduct(barcode, p) {
   if (grams != null && unit === 'cl') grams *= 10;
 
   const cats = p.categories_tags || [];
-  const alcohol = num(n.alcohol_100g) ?? num(n.alcohol);
-  const isAlcohol = (alcohol != null && alcohol > 0.5) ||
+  const alcoholVol = num(n.alcohol_100g) ?? num(n.alcohol);
+  const isAlcohol = (alcoholVol != null && alcoholVol > 0.5) ||
     cats.some((c) => c === 'en:alcoholic-beverages');
 
   const name = (p.product_name_de || p.product_name || p.generic_name_de || '').trim();
@@ -69,16 +79,11 @@ export function mapProduct(barcode, p) {
     quantityText: p.quantity || '',
     grams,
     drainedGrams: null,
-    kcal100: kcal,
-    fat100: num(n.fat_100g),
-    satFat100: num(n['saturated-fat_100g']),
-    carbs100: num(n.carbohydrates_100g),
-    sugar100: num(n.sugars_100g),
-    fiber100: num(n.fiber_100g),
-    protein100: num(n.proteins_100g),
-    salt100: num(n.salt_100g),
-    alcohol100: alcohol,
+    per100,
+    alcoholVol: isAlcohol ? alcoholVol : null,
     isAlcohol,
+    refId: null,
+    categories: cats,
     edible: 1,
     ignored: false,
     multipack: parseMultipack(p.quantity),

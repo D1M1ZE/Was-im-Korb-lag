@@ -37,8 +37,46 @@
       <ul id="recent" class="list"></ul>
     </section>
 
+    <!-- Eintragen: ohne Barcode, auswärts, weggeworfen -->
+    <section id="view-add" class="view">
+      <div class="segments" role="tablist">
+        <button data-seg="loose" class="active">Ohne Barcode</button>
+        <button data-seg="meal">Auswärts</button>
+        <button data-seg="waste">Weggeworfen</button>
+      </div>
+
+      <div id="seg-loose" class="seg active">
+        <input id="loose-search" type="search" placeholder="z. B. Banane, Hähnchen, Brötchen"
+               aria-label="Lebensmittel suchen" autocomplete="off">
+        <ul id="loose-list" class="list"></ul>
+        <div class="row-buttons">
+          <button id="loose-usda" class="secondary" hidden>In USDA-Datenbank suchen (englisch)</button>
+          <button id="loose-new" class="secondary">Eigenes anlegen</button>
+        </div>
+        <ul id="usda-list" class="list"></ul>
+      </div>
+
+      <div id="seg-meal" class="seg">
+        <p class="small">Kantine, Restaurant, Lieferdienst: zählt zusätzlich zum Einkauf.</p>
+        <ul id="meal-list" class="list"></ul>
+        <div class="row-buttons"><button id="meal-new" class="secondary">Neuer Favorit</button></div>
+      </div>
+
+      <div id="seg-waste" class="seg">
+        <p class="small">Rest vorher wiegen. Abgezogen wird der essbare Anteil.</p>
+        <input id="waste-search" type="search" placeholder="Produkt suchen" aria-label="Produkt suchen" autocomplete="off">
+        <ul id="waste-list" class="list"></ul>
+      </div>
+    </section>
+
     <!-- Verlauf -->
     <section id="view-history" class="view">
+      <div class="row-buttons left">
+        <span class="small">Nährwerte pro Tag:</span>
+        <button class="secondary small-btn" data-nutr="7">7 Tage</button>
+        <button class="secondary small-btn" data-nutr="28">28 Tage</button>
+        <button class="secondary small-btn" data-nutr="0">Gesamt</button>
+      </div>
       <div id="history"></div>
     </section>
 
@@ -51,13 +89,14 @@
 
   <nav class="tabs">
     <button data-view="scan" class="active">Scannen</button>
+    <button data-view="add">Eintragen</button>
     <button data-view="history">Verlauf</button>
     <button data-view="products">Produkte</button>
   </nav>
 
   <!-- Produktformular (Neu / Kontrolle / Bearbeiten) -->
   <dialog id="product-dialog">
-    <form id="product-form" method="dialog">
+    <form id="product-form" method="dialog" novalidate>
       <h2 id="pf-title">Produkt</h2>
       <p id="pf-note" class="note"></p>
 
@@ -68,21 +107,53 @@
       </div>
 
       <label>Name*<input name="name" required autocomplete="off"></label>
-      <label>Marke<input name="brand" autocomplete="off"></label>
-      <div class="grid2">
-        <label>Packung (g / ml)*<input name="grams" type="number" inputmode="decimal" step="any" min="0" required></label>
-        <label>Abtropfgewicht (g)<input name="drainedGrams" type="number" inputmode="decimal" step="any" min="0" placeholder="nur Dosen/Gläser"></label>
-        <label>kcal pro 100 g*<input name="kcal100" type="number" inputmode="decimal" step="any" min="0" required></label>
-        <label>Essbarer Anteil (%)<input name="ediblePct" type="number" inputmode="decimal" step="any" min="1" max="100"></label>
+
+      <div data-kinds="meal">
+        <label>Geschätzte kcal pro Mahlzeit*<input name="portionKcal" type="number" inputmode="decimal" step="any" min="0"></label>
       </div>
 
-      <details id="pf-nutrients">
-        <summary>Nährwerte pro 100 g</summary>
-        <div class="grid2" id="pf-nutrient-fields"></div>
-      </details>
+      <div data-kinds="barcode">
+        <label>Marke<input name="brand" autocomplete="off"></label>
+      </div>
+      <div class="grid2">
+        <label data-kinds="barcode">Packung (g / ml)*<input name="grams" type="number" inputmode="decimal" step="any" min="0"></label>
+        <label data-kinds="barcode">Abtropfgewicht (g)<input name="drainedGrams" type="number" inputmode="decimal" step="any" min="0" placeholder="nur Dosen/Gläser"></label>
+        <label data-kinds="barcode loose">kcal pro 100 g<span id="kcal-req">*</span><input name="n_kcal" type="number" inputmode="decimal" step="any" min="0"></label>
+        <label data-kinds="barcode loose">Essbarer Anteil (%)<input name="ediblePct" type="number" inputmode="decimal" step="any" min="1" max="100"></label>
+      </div>
 
-      <label class="check"><input type="checkbox" name="isAlcohol"> Alkoholisches Getränk</label>
-      <label class="check"><input type="checkbox" name="ignored"> Ignorieren (kein Lebensmittel / ~0 kcal)</label>
+      <div data-kinds="barcode loose">
+        <div class="ref-box">
+          <div class="ref-head">
+            <span>Vitamine &amp; Mineralstoffe aus:</span>
+            <strong id="pf-ref-name">–</strong>
+          </div>
+          <p id="pf-ref-suggest" class="small" hidden>
+            Vorschlag: <button type="button" id="pf-ref-suggest-btn" class="link"></button>
+          </p>
+          <div class="row-buttons left">
+            <button type="button" id="pf-ref-pick" class="secondary small-btn">Referenz wählen</button>
+            <button type="button" id="pf-ref-clear" class="secondary small-btn">Entfernen</button>
+          </div>
+          <p class="small">Werte von der Packung haben Vorrang. Was fehlt, kommt vom Referenz-Lebensmittel.</p>
+        </div>
+
+        <details>
+          <summary>Nährwerte pro 100 g (Packung)</summary>
+          <div class="grid2" id="pf-label-fields"></div>
+        </details>
+        <details>
+          <summary>Alle weiteren Werte pro 100 g</summary>
+          <p class="small">Leer = Wert der Referenz (grau angezeigt).</p>
+          <div class="grid2" id="pf-more-fields"></div>
+        </details>
+
+        <div class="grid2">
+          <label>Alkohol (% vol)<input name="alcoholVol" type="number" inputmode="decimal" step="any" min="0" max="100"></label>
+        </div>
+        <label class="check"><input type="checkbox" name="isAlcohol"> Alkoholisches Getränk</label>
+        <label class="check" id="pf-ignored-row"><input type="checkbox" name="ignored"> Ignorieren (kein Lebensmittel / ~0 kcal)</label>
+      </div>
 
       <p class="small">Änderungen gelten nur für neue Buchungen. <span id="pf-barcode"></span></p>
 
@@ -93,6 +164,46 @@
         <button type="submit" id="pf-save">Speichern</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- Menge eingeben (ohne Barcode / weggeworfen / auswärts) -->
+  <dialog id="amount-dialog">
+    <form id="amount-form" method="dialog" novalidate>
+      <h2 id="am-title"></h2>
+      <p id="am-info" class="small"></p>
+      <div class="grid2">
+        <label id="am-value-label"><span id="am-value-text">Gramm</span>
+          <input name="value" type="number" inputmode="decimal" step="any" min="0" required></label>
+        <label id="am-edible-label">Essbarer Anteil (%)
+          <input name="ediblePct" type="number" inputmode="decimal" step="any" min="1" max="100"></label>
+      </div>
+      <p id="am-preview" class="preview"></p>
+      <div class="actions">
+        <button type="button" id="am-cancel" class="secondary">Abbrechen</button>
+        <button type="submit" id="am-ok">Buchen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Referenz-Lebensmittel wählen -->
+  <dialog id="ref-dialog">
+    <form method="dialog" id="ref-form">
+      <h2>Referenz-Lebensmittel</h2>
+      <input id="ref-search" type="search" placeholder="Suchen" aria-label="Referenz suchen" autocomplete="off">
+      <ul id="ref-list" class="list scroll"></ul>
+      <div class="row-buttons">
+        <button type="button" id="ref-usda" class="secondary" hidden>In USDA-Datenbank suchen (englisch)</button>
+        <button type="button" id="ref-cancel" class="secondary">Abbrechen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Nährwert-Übersicht -->
+  <dialog id="nutr-dialog">
+    <h2 id="nutr-title"></h2>
+    <p id="nutr-info" class="small"></p>
+    <div id="nutr-body"></div>
+    <div class="actions"><button type="button" id="nutr-close">Schließen</button></div>
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden>

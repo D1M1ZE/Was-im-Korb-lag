@@ -25,6 +25,17 @@ Nutzer: eine Person, kauft nur für sich ein. Sprache der App: Deutsch.
 9. **Getränke und Alkohol:** zählen mit. Alkohol wird in der Auswertung getrennt ausgewiesen.
 10. **Backup/Export:** Export als CSV/JSON (Datum, Produkt, Gramm, essbarer Anteil, kcal, Nährwerte, Art der Buchung). Zusätzlich Import und eine wöchentliche Erinnerung ans Backup, weil Browserdaten verloren gehen können. Der Export soll sich gut an Claude für Tipps weitergeben lassen.
 
+## Alle Nährwerte (Vitamine, Mineralstoffe)
+
+Nicht nur kcal und Makros, sondern möglichst alle Werte (Vitamine, Mineralstoffe, Fettsäuren, Cholesterin)
+werden mitberechnet. Weil diese meist nicht auf der Packung stehen und es beim Metzger oder Bäcker gar keine
+Angaben gibt, gibt es **Referenz-Lebensmittel** mit vollständigen Werten (Quelle: USDA SR28, gemeinfrei):
+
+- Ohne Barcode: Lebensmittel aus der Referenzliste wählen (z. B. „Schweinekotelett mit Knochen“) + Gramm.
+- Verpackte Produkte: Packungswerte haben Vorrang, fehlende Werte kommen aus einer verknüpften Referenz
+  (z. B. Salami → „Salami“). Vorschlag über die Open-Food-Facts-Kategorie.
+- Auswertung zeigt, für welchen Anteil der kcal ein Wert bekannt ist.
+
 ## Berechnung
 
 Pro Buchung: `kcal = Einkaufsgramm × essbarer Anteil × kcal pro 100 g / 100`
