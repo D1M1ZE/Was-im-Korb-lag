@@ -96,6 +96,28 @@ export async function setMeta(key, value) {
   return wrap((await store('meta', 'readwrite')).put({ key, value }));
 }
 
+export async function allMeta() {
+  return wrap((await store('meta')).getAll());
+}
+
+// Spielt geplante Daten (aus planImport) in einem Schritt ein: entweder alles
+// oder bei einem Fehler gar nichts.
+export async function importData({ products, entries, meta }) {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(['products', 'entries', 'meta'], 'readwrite');
+    const ps = tx.objectStore('products');
+    const es = tx.objectStore('entries');
+    const ms = tx.objectStore('meta');
+    for (const p of products) ps.put(p);
+    for (const e of entries) es.add(e);
+    for (const m of meta) ms.put(m);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('Abgebrochen'));
+  });
+}
+
 // Bittet den Browser, die Daten nicht automatisch zu löschen.
 export async function requestPersistence() {
   try {

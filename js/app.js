@@ -7,6 +7,7 @@ import {
   makeMeal, mealProfiles, learnedKcal, withEstimates, LEARN_MIN,
 } from './calc.js';
 import { NUTRIENTS, LABEL_KEYS, GROUPS, GROUP_LABELS, fmtAmount } from './nutrients.js';
+import * as backup from './backup.js';
 
 const $ = (sel) => document.querySelector(sel);
 const fmt = (x, d = 0) => Number(x).toLocaleString('de-DE', { maximumFractionDigits: d, minimumFractionDigits: d });
@@ -714,7 +715,7 @@ const DEFAULT_MEALS = [
 async function seedMeals() {
   if (await db.getMeta('mealsSeeded')) return;
   for (const [i, m] of DEFAULT_MEALS.entries()) {
-    await db.putProduct({ id: 'meal:default' + i, kind: 'meal', name: m.name, portionKcal: m.portionKcal, per100: {}, edible: 1 });
+    await db.putProduct({ id: 'meal:default' + i, kind: 'meal', name: m.name, portionKcal: m.portionKcal, per100: {}, edible: 1, seeded: true });
   }
   await db.setMeta('mealsSeeded', true);
 }
@@ -1208,6 +1209,157 @@ document.querySelectorAll('[data-nutr]').forEach((b) => {
 });
 $('#nutr-close').addEventListener('click', () => nutrDlg.close());
 
+// ================================================================ Daten: Backup, Export, Import
+
+const dataDlg = $('#data-dialog');
+
+async function updateDataStatus() {
+  const [entries, products, last] = await Promise.all([db.allEntries(), db.allProducts(), db.getMeta('lastBackup')]);
+  const first = entries.map((e) => e.ts).sort()[0];
+  const due = backup.backupDue(last, first);
+  const status = $('#dd-status');
+  const counts = `Auf diesem Gerät: ${fmt(entries.length)} Buchungen, ${fmt(products.length)} Produkte.`;
+  if (last) {
+    const d = backup.daysSinceBackup(last);
+    const ago = d === 0 ? 'heute' : d === 1 ? 'gestern' : `vor ${d} Tagen`;
+    status.textContent = `Letztes Backup: ${new Date(last).toLocaleDateString('de-DE')} (${ago}). ${counts}`;
+  } else {
+    status.textContent = `Noch kein Backup. ${counts}`;
+  }
+  status.classList.toggle('warn', due);
+  $('#data-btn').classList.toggle('due', due);
+  return { entries, due, last, first };
+}
+
+async function openDataDialog() {
+  await updateDataStatus();
+  // „Teilen“ nur zeigen, wenn der Browser Dateien teilen kann
+  const canShare = !!(navigator.canShare && navigator.canShare({ files: [new File(['x'], 'x.csv', { type: 'text/csv' })] }));
+  $('#dd-backup-share').hidden = !canShare;
+  $('#dd-csv-share').hidden = !canShare;
+  if (!dataDlg.open) dataDlg.showModal();
+}
+
+// Datei herunterladen (landet bei Android unter „Downloads“)
+function download(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+// Über das Teilen-Menü des Handys weitergeben (Mail, Cloud, Claude-App …).
+// Gibt false zurück, wenn abgebrochen.
+async function share(blob, name) {
+  const file = new File([blob], name, { type: blob.type });
+  try {
+    await navigator.share({ files: [file], title: name });
+    return true;
+  } catch (err) {
+    if (err && err.name === 'AbortError') return false;
+    throw err;
+  }
+}
+
+async function backupBlob() {
+  const [products, entries, meta] = await Promise.all([db.allProducts(), db.allEntries(), db.allMeta()]);
+  const data = backup.makeBackup({ products, entries, meta });
+  return new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
+}
+
+async function saveBackup(viaShare) {
+  try {
+    const blob = await backupBlob();
+    const name = backup.fileName('backup', localDate());
+    if (viaShare) { if (!(await share(blob, name))) return; }
+    else download(blob, name);
+    await db.setMeta('lastBackup', new Date().toISOString());
+    await updateDataStatus();
+    toast(viaShare ? 'Backup geteilt.' : `Backup gespeichert: ${name}`);
+  } catch (err) {
+    console.error(err);
+    toast('Backup fehlgeschlagen: ' + (err.message || err));
+  }
+}
+
+async function exportCSV(viaShare) {
+  const days = Number($('#dd-range').value);
+  let entries = withEstimates(await db.allEntries());
+  if (days > 0) {
+    const d = new Date();
+    d.setDate(d.getDate() - (days - 1));
+    const from = localDate(d);
+    entries = entries.filter((e) => e.date >= from);
+  }
+  if (!entries.length) { toast('Keine Buchungen in diesem Zeitraum.'); return; }
+  const blob = new Blob([backup.toCSV(entries)], { type: 'text/csv' });
+  const name = backup.fileName(days > 0 ? `${days}-tage` : 'alles', localDate());
+  try {
+    if (viaShare) { if (!(await share(blob, name))) return; }
+    else download(blob, name);
+    toast(`${fmt(entries.length)} Buchungen exportiert.`);
+  } catch (err) {
+    console.error(err);
+    toast('Export fehlgeschlagen: ' + (err.message || err));
+  }
+}
+
+async function importBackup(file) {
+  try {
+    const data = backup.parseBackup(await file.text());
+    const [entries, products, meta] = await Promise.all([db.allEntries(), db.allProducts(), db.allMeta()]);
+    const plan = backup.planImport(data, { entries, products, meta });
+    const s = plan.summary;
+    if (!s.entriesNew && !plan.products.length && !plan.meta.length) {
+      toast('Nichts Neues: alles aus dem Backup ist schon vorhanden.');
+      return;
+    }
+    const when = new Date(data.exportedAt).toLocaleDateString('de-DE');
+    const msg = `Backup vom ${when} einspielen?\n\n` +
+      `• ${s.entriesNew} neue Buchungen` + (s.entriesSkipped ? ` (${s.entriesSkipped} schon vorhanden)` : '') + '\n' +
+      `• ${s.productsNew} neue Produkte` + (s.productsUpdated ? `, ${s.productsUpdated} aktualisiert` : '') + '\n\n' +
+      'Vorhandenes bleibt erhalten.';
+    if (!confirm(msg)) return;
+    await db.importData(plan);
+    await refresh();
+    await updateDataStatus();
+    toast(`Eingespielt: ${s.entriesNew} Buchungen, ${plan.products.length} Produkte.`);
+  } catch (err) {
+    console.error(err);
+    toast(err.message || String(err), null, null, 8000);
+  }
+}
+
+// Einmal am Tag erinnern, wenn das letzte Backup eine Woche her ist
+async function checkBackupReminder() {
+  const { due, last, first } = await updateDataStatus();
+  if (!due) return;
+  const today = localDate();
+  if ((await db.getMeta('backupNag')) === today) return;
+  await db.setMeta('backupNag', today);
+  const text = last
+    ? `Letztes Backup vor ${backup.daysSinceBackup(last)} Tagen.`
+    : 'Noch kein Backup. Deine Daten liegen nur auf diesem Gerät.';
+  toast(text, 'Sichern', openDataDialog, 10000);
+}
+
+$('#data-btn').addEventListener('click', openDataDialog);
+$('#dd-close').addEventListener('click', () => dataDlg.close());
+$('#dd-backup').addEventListener('click', () => saveBackup(false));
+$('#dd-backup-share').addEventListener('click', () => saveBackup(true));
+$('#dd-csv').addEventListener('click', () => exportCSV(false));
+$('#dd-csv-share').addEventListener('click', () => exportCSV(true));
+$('#dd-import').addEventListener('click', () => $('#dd-file').click());
+$('#dd-file').addEventListener('change', (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (f) importBackup(f);
+});
+
 // ================================================================ Allgemein
 
 async function refresh() {
@@ -1225,10 +1377,10 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e));
 }
 db.requestPersistence();
-seedMeals().then(refresh);
+seedMeals().then(refresh).then(checkBackupReminder);
 // Nährwertdatenbank im Hintergrund laden (danach zeigt die Produktliste kcal aus Referenzen)
 refdb.load().then(() => { if (currentView === 'products') renderProducts(); }).catch((e) => console.warn(e));
 if (sessionStorage.getItem('cam')) startCamera();
 
 // Für Tests/Debugging
-window.__korb = { handleCode, db, refdb, effectiveGrams, withEstimates };
+window.__korb = { handleCode, db, refdb, effectiveGrams, withEstimates, backup };

@@ -15,6 +15,7 @@
   <header class="topbar">
     <h1>Was im Korb lag</h1>
     <span id="today-sum" class="today"></span>
+    <button id="data-btn" class="secondary small-btn" aria-label="Daten und Backup">Daten</button>
   </header>
 
   <main>
@@ -233,6 +234,45 @@
     <div id="nutr-body"></div>
     <p class="small source">Nährwerte: Max Rubner-Institut, Bundeslebensmittelschlüssel (BLS) 4.0, CC BY 4.0; Packungsangaben; Open Food Facts</p>
     <div class="actions"><button type="button" id="nutr-close">Schließen</button></div>
+  </dialog>
+
+  <!-- Daten: Backup, Export für Claude, Import -->
+  <dialog id="data-dialog">
+    <h2>Daten &amp; Backup</h2>
+    <p id="dd-status" class="note"></p>
+
+    <h3 class="sub-head">Backup</h3>
+    <p class="small">Deine Daten liegen nur auf diesem Gerät. Das Backup enthält alles (Buchungen, Produkte,
+      Favoriten). Datei an einem sicheren Ort ablegen, z.&nbsp;B. in der Cloud oder per Mail an dich.</p>
+    <div class="row-buttons left">
+      <button type="button" id="dd-backup">Backup speichern</button>
+      <button type="button" id="dd-backup-share" class="secondary" hidden>Teilen …</button>
+    </div>
+
+    <h3 class="sub-head">Für Claude</h3>
+    <p class="small">Tabelle (CSV) mit einer Zeile pro Buchung: Datum, Produkt, Gramm, essbarer Anteil, kcal und
+      alle Nährwerte. Weggeworfenes steht mit Minus drin, alles lässt sich also einfach zusammenzählen.</p>
+    <label>Zeitraum
+      <select id="dd-range">
+        <option value="28" selected>Letzte 28 Tage</option>
+        <option value="90">Letzte 90 Tage</option>
+        <option value="0">Alles</option>
+      </select>
+    </label>
+    <div class="row-buttons left">
+      <button type="button" id="dd-csv">CSV speichern</button>
+      <button type="button" id="dd-csv-share" class="secondary" hidden>Teilen …</button>
+    </div>
+
+    <h3 class="sub-head">Backup einspielen</h3>
+    <p class="small">Zum Beispiel nach einem Handywechsel. Fehlende Buchungen und Produkte werden ergänzt,
+      Vorhandenes bleibt erhalten. Es wird nichts gelöscht.</p>
+    <div class="row-buttons left">
+      <button type="button" id="dd-import" class="secondary">Backup-Datei wählen</button>
+      <input type="file" id="dd-file" accept=".json,application/json" hidden>
+    </div>
+
+    <div class="actions"><button type="button" id="dd-close">Schließen</button></div>
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden>

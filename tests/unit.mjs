@@ -43,3 +43,47 @@ const est2 = C.withEstimates([e1, g1]);
 ok(est2[1].kcal === 700 && est2[1].estimated, 'mit 1 Angabe: kcal bleibt 700, Nährwerte geschätzt');
 const t = C.totals(est);
 ok(t.coverage.vitC > 0.99, `Abdeckung Vitamin C mit Schätzung: ${(t.coverage.vitC * 100).toFixed(0)} %`);
+
+// Backup & Export
+const B = await import('../js/backup.js');
+const waste = { ...ek, type: 'waste', ts: '2026-11-02T18:00:00.000Z', date: '2026-11-02', snap: { ...ek.snap, name: 'Brot, "hell"' } };
+const all = [{ ...ek, id: 1 }, { ...e1, id: 2, ts: '2026-11-01T11:30:00.000Z' }, { ...g1, id: 3, ts: '2026-11-02T11:30:00.000Z' }, { ...waste, id: 4 }];
+// nachträglich ergänzte Mahlzeit (andere kcal) gilt beim Einspielen als dieselbe Buchung
+const edited = { ...all[2], kcal: 999, components: e1.components };
+const csv = B.toCSV(C.withEstimates(all));
+const lines = csv.replace(/^﻿/, '').trim().split('\r\n');
+ok(lines.length === 5 && lines[0].startsWith('Datum,Uhrzeit,Art,Produkt'), `CSV: Kopfzeile + 4 Buchungen`);
+ok(lines[0].includes('Jod (µg)') && lines[0].includes('Vitamin B12 (µg)'), 'CSV-Kopf mit Einheiten');
+const wl = lines.find((l) => l.includes('Weggeworfen'));
+ok(wl.includes('"Brot, ""hell"""') && wl.includes(`,-${ek.kcal},`), 'Weggeworfen negativ, Komma/Anführungszeichen maskiert');
+ok(lines.some((l) => l.includes('Auswärts') && l.includes(',ja,')), 'Kantine ohne Angabe als „geschätzt“ markiert');
+ok(lines.some((l) => l.includes('Pommes frites') && l.includes(' g;')), 'Bestandteile der Mahlzeit stehen drin');
+
+const prods = [{ id: '1', name: 'Gutsalami', kind: 'barcode', updatedAt: '2026-11-01T00:00:00Z' }, { id: 'meal:k', name: 'Kantine Mittag', kind: 'meal', updatedAt: '2026-11-01T00:00:00Z' }];
+const bk = B.makeBackup({ products: prods, entries: all, meta: [{ key: 'mealsSeeded', value: true }, { key: 'lastBackup', value: 'x' }] });
+const parsed = B.parseBackup(JSON.stringify(bk));
+ok(parsed.entries.length === 4 && parsed.meta.length === 1, 'Backup lesen (lastBackup wird nicht mitgesichert)');
+let err = '';
+try { B.parseBackup('{"foo":1}'); } catch (x) { err = x.message; }
+ok(err.includes('kein Backup'), 'fremde Datei abgelehnt: ' + err);
+// Einspielen auf leeres Gerät
+const p1 = B.planImport(parsed, { entries: [], products: [], meta: [] });
+ok(p1.entries.length === 4 && p1.entries.every((e) => e.id == null) && p1.products.length === 2, 'leeres Gerät: alles kommt dazu, neue Nummern');
+// Einspielen in vorhandene Daten: doppelte Buchungen übersprungen, neueres Produkt gewinnt
+const newer = { ...prods[0], name: 'Gutsalami neu', updatedAt: '2026-11-05T00:00:00Z' };
+const older = { ...prods[1], name: 'Kantine alt', updatedAt: '2026-10-01T00:00:00Z' };
+const p2 = B.planImport(parsed, { entries: [...all.slice(0, 2), edited], products: [newer, older], meta: [{ key: 'mealsSeeded', value: true }] });
+ok(p2.summary.entriesNew === 1 && p2.summary.entriesSkipped === 3, 'zusammenführen: 1 neu, 3 schon da (auch die nachträglich geänderte)');
+ok(p2.products.length === 1 && p2.products[0].id === 'meal:k' && p2.summary.productsUpdated === 1, 'Produkte: das zuletzt geänderte gewinnt');
+ok(p2.meta.length === 0, 'vorhandene Einstellungen bleiben');
+const fresh = { id: 'meal:k', name: 'Kantine Mittag', kind: 'meal', seeded: true, createdAt: '2026-11-29T00:00:00Z', updatedAt: '2026-11-29T00:00:00Z' };
+const p3 = B.planImport(parsed, { entries: [], products: [fresh], meta: [] });
+ok(p3.products.some((p) => p.id === 'meal:k' && p.updatedAt === '2026-11-01T00:00:00Z'), 'neues Handy: Standard-Favorit wird durch den aus dem Backup ersetzt');
+const p4 = B.planImport(parsed, { entries: [], products: [{ ...fresh, updatedAt: '2026-11-29T01:00:00Z' }], meta: [] });
+ok(!p4.products.some((p) => p.id === 'meal:k'), 'geänderter Standard-Favorit (neuer) bleibt');
+// Erinnerung
+const now = new Date('2026-11-29T12:00:00Z');
+ok(!B.backupDue(null, null, now), 'ohne Buchungen keine Erinnerung');
+ok(!B.backupDue(null, '2026-11-25T10:00:00Z', now), 'erste Buchung vor 4 Tagen: noch keine Erinnerung');
+ok(B.backupDue(null, '2026-11-20T10:00:00Z', now), 'erste Buchung vor 9 Tagen, nie gesichert: Erinnerung');
+ok(B.backupDue('2026-11-22T11:00:00Z', '2026-10-01T10:00:00Z', now) && !B.backupDue('2026-11-23T13:00:00Z', '2026-10-01T10:00:00Z', now), 'Backup vor 7 Tagen: Erinnerung, vor 6 Tagen: nicht');
