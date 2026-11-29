@@ -27,7 +27,10 @@ Schritte 1–4 aus dem Plan sind fertig:
   getrennt** (kcal aus Getränken, Gramm reiner Alkohol pro Woche), Nährwerte pro Woche und alle
   Nährwerte als Durchschnitt pro Tag. In den ersten 14 Tagen weist die App darauf hin, dass die Werte zu
   niedrig sind (Vorräte von vor dem ersten Scan fehlen).
-- **Verlauf** nach Tagen (Bereich „Tage“).
+- **Buchungen** (Tab „Verlauf“, Bereich „Buchungen“): alles nach Tagen. Antippen zum Ändern von Datum,
+  Uhrzeit und Menge oder zum Löschen. So lässt sich auch nachtragen, z. B. die Kantine von gestern.
+- **Zum Testen** (im Daten-Dialog): Beispieldaten hinzufügen und wieder entfernen, alle Buchungen löschen,
+  alles zurücksetzen.
 - **Daten & Backup** (Knopf oben rechts): Backup als JSON-Datei speichern oder teilen, Backup wieder
   einspielen (ergänzt nur, löscht nichts), Tabelle (CSV) für Claude mit Zeitraum. Nach 7 Tagen ohne
   Backup erinnert die App (einmal am Tag, roter Punkt am Knopf).

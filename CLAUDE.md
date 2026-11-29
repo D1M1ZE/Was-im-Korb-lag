@@ -17,16 +17,19 @@ an Claude für Ernährungstipps.
 - Nutzer testet auf **Android, später GrapheneOS** (keine Google-Dienste).
 - Arbeitsweise bisher: Plan-Schritt umsetzen → testen (Unit + Browser) → committen & pushen → kurz
   berichten, was fertig ist, was ungetestet ist und was als Nächstes käme.
-- Entwicklungs-Branch: `claude/exciting-brahmagupta-aax73n` (noch **nicht** nach `main` gemergt).
+- Entwicklungs-Branch: `claude/exciting-brahmagupta-aax73n`. Schritte 1–4 sind über PR #3 in `main`,
+  GitHub Pages läuft; der Nutzer testet dort. Neue Arbeit wieder per PR nach `main`.
 
-## Stand (Schritte 1–4 von 5 fertig)
+## Stand (Schritte 1–4 fertig, Schritt 5 – Test auf dem Handy – läuft)
 
 - Scan per Kamera (ZXing) oder Eintippen; bekannte Produkte sofort buchen mit „Rückgängig“.
 - Unbekannt → Open Food Facts → Kontrollformular; offline/fehlende Daten → Name, Gramm, kcal abfragen.
 - Multipack-Frage, Produktliste (bearbeiten, ignorieren, löschen), Snapshot der Werte pro Buchung.
 - Tab „Eintragen“: **Ohne Barcode** (BLS-Suche + Gramm + essbarer Anteil), **Auswärts** (Favoriten,
   optional Gerichte angeben, lernt mit), **Weggeworfen** (Restgewicht).
-- Tab „Verlauf“ mit Bereichen **Auswertung** und **Tage**. Auswertung: Zeitraum-Chips 7/28 (Standard)/90/
+- Tab „Verlauf“ mit Bereichen **Buchungen** (Standard; jede Buchung antippen → Datum/Uhrzeit, Gramm,
+  essbarer Anteil ändern oder löschen; Kantine → Mahlzeit-Dialog mit Datum/Uhrzeit und Löschen) und
+  **Auswertung**. Auswertung: Zeitraum-Chips 7/28 (Standard)/90/
   Gesamt/Eigener (von–bis), Kacheln Ø kcal/Tag und Ø ohne Alkohol, Zusammensetzung nach Art, kcal pro
   Woche (Ø/Tag, ISO-KW), Tages-Säulen (antippen = Wert, bis 92 Tage), Top-Produkte nach kcal (Weggeworfenes
   abgezogen), Alkohol (kcal aus Getränken mit `isAlcohol`, Gramm Alkohol aus `n.alcohol` aller Produkte),
@@ -35,11 +38,16 @@ an Claude für Ernährungstipps.
 - 40 Nährwerte inkl. Vitamine, Mineralstoffe, Jod, Omega-3/-6 aus dem BLS 4.0.
 - Knopf „Daten“ oben rechts: Backup (JSON) speichern/teilen, einspielen (zusammenführen), CSV für Claude
   mit Zeitraum (28/90 Tage/alles), Backup-Erinnerung nach 7 Tagen (Toast 1× pro Tag, roter Punkt).
+  Darunter „Zum Testen“: Beispieldaten (6 Wochen, `demo: true`, IDs `demo:…`) hinzufügen/entfernen, alle
+  Buchungen löschen, alles zurücksetzen; App-Version (aus dem Cache-Namen des Service Workers).
+- Produkte-Liste gruppiert (Mit Barcode / Ohne Barcode / Auswärts / Ignoriert) mit „N× gebucht, zuletzt …“.
+- Nach einem Update des Service Workers erscheint „Neue Version der App geladen – Neu laden“.
 
 ## Nächste Schritte
 
-1. **Schritt 5 – Feinschliff, Test auf dem echten Handy.**
-2. Veröffentlichen: PR nach `main`, dann GitHub Pages einschalten (Settings → Pages → Branch `main`, `/`).
+1. **Schritt 5 – Feinschliff, Test auf dem echten Handy.** Erste Rückmeldungen (Kantine „unsichtbar“ im
+   Verlauf, Buchungen nicht änderbar, Tastatur springt auf, Testwerkzeuge fehlen) sind umgesetzt.
+2. Änderungen jeweils per PR nach `main` bringen (GitHub Pages zeigt `main`).
 3. Später (laut Plan): Tagesziel, Körperdaten, Wunschtempo; optional Vorrats-Inventur.
 
 ## Offene Punkte / bekannte Grenzen
@@ -83,6 +91,12 @@ an Claude für Ernährungstipps.
 - **Auswertung:** Zeitraum beginnt nie vor der ersten Buchung (leere Tage würden den Schnitt drücken).
   Wochen am Rand zählen nur Tage im Zeitraum. Diagramme bewusst schlicht in HTML/CSS (eine Farbe, Zahl
   direkt am Balken, Alkohol zusätzlich schraffiert), keine Bibliothek.
+- **Kein automatischer Fokus in Dialogen:** `showModal()` setzt den Fokus sonst ins erste Eingabefeld und
+  die Handy-Tastatur verdeckt den Dialog. Jede Dialog-Überschrift hat `tabindex="-1" autofocus`; Fokus aufs
+  Feld nur gezielt (neues Produkt mit fehlenden Pflichtfeldern, Mengen-Dialog, Suche).
+- **Datum/Uhrzeit-Felder** (`datetime-local`) kennen nur Minuten. `whenFrom()` in `js/app.js`: unverändert →
+  genauer Zeitpunkt bleibt; geändert → Sekunden/ms vom Ausgangszeitpunkt. Sonst hätten zwei Buchungen in
+  derselben Minute denselben `ts` und würden beim Backup-Import zusammenfallen (Test hat das gefunden).
 - **Doppelbuchung vermeiden:** gleicher Code wird 2,5 s nach einem Scan ignoriert, solange er im Bild bleibt.
 - Netzwerkfreigabe für die Cloud-Umgebung (blsdb.de) hat der Nutzer abgelehnt; er lädt Dateien selbst hoch.
 
@@ -97,12 +111,13 @@ an Claude für Ernährungstipps.
 | `js/refdb.js` | BLS laden, Suche mit Rangfolge (`mode`: shop/dish/all), OFF-Kategorien → BLS |
 | `js/db.js` | IndexedDB `korb`: Stores `products`, `entries`, `meta` |
 | `js/stats.js` | reine Funktionen der Auswertung: `periodStats`, `rangeFor`, `inRampUp`, Wochen/KW |
+| `js/demo.js` | Beispieldaten für die Testphase (`demoEntries`, reproduzierbar) |
 | `js/backup.js` | reine Funktionen: Backup bauen/prüfen (`parseBackup`), `planImport`, `toCSV`, Erinnerung |
 | `js/off.js` | Open-Food-Facts-API → Produktformat |
 | `js/scanner.js` | Kamera + Decodier-Schleife, Prüfziffer |
 | `data/bls.json` | BLS kompakt (`keys` + `[code, name, werte[], essbar?]`), ~1,8 MB |
 | `tools/gen_bls.py` | erzeugt `data/bls.json` aus `BLS_4_0_Daten_2025_DE.xlsx` (nicht im Repo; blsdb.de/download) |
-| `sw.js` | Service Worker, Cache-first. **Bei jeder Änderung an App-Dateien `VERSION` erhöhen** (aktuell v5) |
+| `sw.js` | Service Worker, Cache-first. **Bei jeder Änderung an App-Dateien `VERSION` erhöhen** (aktuell v6) |
 
 **Datenmodell (Kurzform)**
 - Produkt: `{ id, kind: 'barcode'|'loose'|'meal', name, brand, grams, drainedGrams, edible (0–1),
