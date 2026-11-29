@@ -66,6 +66,16 @@ Für die App umgerechnet (Auswahl von 40 Nährwerten, Einheiten angepasst) mit `
 
 Nach Änderungen an Dateien in `sw.js` die `VERSION` erhöhen, sonst lädt das Handy weiter die alte Version aus dem Cache.
 
+## Tests
+
+```bash
+node tests/unit.mjs
+python3 tests/make_fake_camera.py
+node tests/e2e.js
+```
+
+Details und Projekt-Übergabe: [CLAUDE.md](CLAUDE.md).
+
 ## Lokal ausprobieren
 
 ```bash
