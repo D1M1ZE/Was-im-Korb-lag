@@ -19,11 +19,30 @@ Nutzer: eine Person, kauft nur für sich ein. Sprache der App: Deutsch.
 3. **Unbekannte Produkte:** Wenn Open Food Facts das Produkt nicht kennt oder Daten fehlen, fragt die App einmal nach Name, Gramm und kcal und speichert es. Neue Produkte aus Open Food Facts werden vor dem Speichern zur Kontrolle angezeigt (Datenbank wird von Nutzern gepflegt, kann Fehler enthalten).
 4. **Wegwerfen:** Produkt wählen, Restgewicht in Gramm eingeben (vorher gewogen). Die entsprechenden kcal werden abgezogen, dabei gilt auch der essbare Anteil.
 5. **Ohne Barcode (Obst, Gemüse, Bäcker, Metzger, lose Ware):** Schnelleingabe aus einer eigenen Liste, z. B. „Banane" + Gramm. Kcal aus Startwerten, editierbar.
-6. **Kantine / Restaurant / Lieferdienst:** Eigene Schnelleinträge/Favoriten (z. B. „Kantine Mittag", ca. 700 kcal) mit geschätzten kcal, nachträglich änderbar. Zählen **zusätzlich** zu den Einkäufen.
+6. **Kantine / Restaurant / Lieferdienst:** Eigene Schnelleinträge/Favoriten (z. B. „Kantine Mittag", ca. 700 kcal) mit geschätzten kcal, nachträglich änderbar. Zählen **zusätzlich** zu den Einkäufen. Optional mit Angabe der Gerichte; die App lernt daraus (siehe „Kantine lernt mit").
 7. **Ignorieren:** Nicht-Lebensmittel (Spülmittel usw.) und Produkte mit praktisch 0 kcal (Kaffee, Tee, Gewürze, Salz) per Knopf ausblenden. Die App merkt es sich.
 8. **Multipacks:** Bei einem Barcode für mehrere Einheiten einmal fragen, ob es eine Packung oder X Stück sind, und merken.
 9. **Getränke und Alkohol:** zählen mit. Alkohol wird in der Auswertung getrennt ausgewiesen.
 10. **Backup/Export:** Export als CSV/JSON (Datum, Produkt, Gramm, essbarer Anteil, kcal, Nährwerte, Art der Buchung). Zusätzlich Import und eine wöchentliche Erinnerung ans Backup, weil Browserdaten verloren gehen können. Der Export soll sich gut an Claude für Tipps weitergeben lassen.
+
+## Alle Nährwerte (Vitamine, Mineralstoffe)
+
+Nicht nur kcal und Makros, sondern möglichst alle Werte (Vitamine, Mineralstoffe, Jod, Omega-3, Cholesterin)
+werden mitberechnet, auf Basis **deutscher Werte**: Bundeslebensmittelschlüssel (BLS) 4.0 des
+Max Rubner-Instituts (kostenlos, CC BY 4.0, 7.140 Lebensmittel und Gerichte).
+
+- Ohne Barcode: Lebensmittel aus dem BLS wählen (z. B. „Schwein Kotelett roh“) + Gramm.
+- Verpackte Produkte: Packungswerte haben Vorrang, fehlende Werte kommen aus einem verknüpften BLS-Eintrag
+  (z. B. Salami → „Salami“). Vorschlag über die Open-Food-Facts-Kategorie.
+- Auswertung zeigt, für welchen Anteil der kcal ein Wert bekannt ist.
+
+## Kantine lernt mit
+
+- Standard: „Kantine Mittag“ mit geschätzten kcal, ein Tipp.
+- Optional (auch nachträglich): angeben, was es gab, aus Gerichten und Beilagen im BLS mit Portionsgröße.
+- Aus den angegebenen Tagen lernt die App ein Profil: Nährwerte pro kcal und ab 3 Angaben auch die
+  typische kcal-Zahl. Tage ohne Angabe werden damit geschätzt, auch rückwirkend.
+- Idee: einige Wochen lang jeden Tag angeben, danach reicht meist der eine Tipp.
 
 ## Berechnung
 
