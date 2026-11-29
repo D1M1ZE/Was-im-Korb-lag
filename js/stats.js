@@ -1,0 +1,145 @@
+// Auswertung über einen Zeitraum. Reine Funktionen, keine Seiteneffekte.
+// Datumsangaben sind lokale Tage als Text (JJJJ-MM-TT), wie in den Buchungen.
+
+import { sign, totals } from './calc.js';
+
+// So viele Tage nach der ersten Buchung gelten als „Anlaufphase“: Vorräte von
+// vor dem ersten Scan fehlen, die Werte sind daher zu niedrig.
+export const RAMP_UP_DAYS = 14;
+
+function toDate(s) {
+  return new Date(s + 'T12:00:00');
+}
+
+function fromDate(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function addDays(s, n) {
+  const d = toDate(s);
+  d.setDate(d.getDate() + n);
+  return fromDate(d);
+}
+
+// Alle Tage von bis (einschließlich)
+export function dateRange(from, to) {
+  const out = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) out.push(d);
+  return out;
+}
+
+// Montag der Woche
+export function weekStart(s) {
+  const d = toDate(s);
+  return addDays(s, -((d.getDay() + 6) % 7));
+}
+
+// Kalenderwoche nach ISO 8601
+export function isoWeek(s) {
+  const d = toDate(s);
+  d.setDate(d.getDate() + 3 - ((d.getDay() + 6) % 7)); // Donnerstag dieser Woche
+  const jan4 = new Date(d.getFullYear(), 0, 4, 12);
+  return 1 + Math.round(((d - jan4) / 864e5 - 3 + ((jan4.getDay() + 6) % 7)) / 7);
+}
+
+// Zeitraum für die Auswahl: letzte `days` Tage bis heute, 0 = alles.
+// Beginnt nie vor der ersten Buchung (sonst würden leere Tage den Schnitt drücken).
+export function rangeFor(days, firstDate, today) {
+  let from = firstDate || today;
+  if (days > 0) {
+    const d = addDays(today, -(days - 1));
+    if (d > from) from = d;
+  }
+  return { from, to: today };
+}
+
+// Fällt der Zeitraum (teilweise) in die Anlaufphase?
+export function inRampUp(from, firstDate) {
+  return !!firstDate && from < addDays(firstDate, RAMP_UP_DAYS);
+}
+
+// Hauptfunktion. `entries` sollten durch withEstimates() gelaufen sein.
+export function periodStats(entries, from, to) {
+  const list = entries.filter((e) => e.date >= from && e.date <= to);
+  const days = dateRange(from, to);
+  const nDays = days.length || 1;
+
+  const perDay = new Map(days.map((d) => [d, 0]));
+  const byType = { purchase: 0, loose: 0, meal: 0, waste: 0 };
+  let total = 0;
+  for (const e of list) {
+    const k = sign(e) * (e.kcal || 0);
+    total += k;
+    perDay.set(e.date, (perDay.get(e.date) || 0) + k);
+    byType[e.type] += e.kcal || 0; // ohne Vorzeichen, Anzeige mit „−“
+  }
+
+  // Wochen (Montag bis Sonntag), am Rand nur die Tage im Zeitraum
+  const weeks = [];
+  const wMap = new Map();
+  for (const d of days) {
+    const ws = weekStart(d);
+    if (!wMap.has(ws)) {
+      const w = { start: ws, first: d, end: d, week: isoWeek(d), days: 0, entries: [] };
+      wMap.set(ws, w);
+      weeks.push(w);
+    }
+    const w = wMap.get(ws);
+    w.end = d;
+    w.days++;
+  }
+  for (const e of list) wMap.get(weekStart(e.date)).entries.push(e);
+  for (const w of weeks) {
+    const t = totals(w.entries);
+    w.kcal = t.kcal;
+    w.avg = t.kcal / w.days;
+    w.sum = t.sum;
+    w.coverage = t.coverage;
+    delete w.entries;
+  }
+
+  // Top-Produkte: Summe der kcal je Produkt (Weggeworfenes abgezogen)
+  const prod = new Map();
+  for (const e of list) {
+    if (!prod.has(e.productId)) {
+      prod.set(e.productId, {
+        productId: e.productId, name: e.snap.name, brand: e.snap.brand || '', type: e.type,
+        isAlcohol: !!e.snap.isAlcohol, kcal: 0, count: 0, wasteKcal: 0,
+      });
+    }
+    const p = prod.get(e.productId);
+    if (e.type === 'waste') p.wasteKcal += e.kcal || 0;
+    else { p.count++; p.type = e.type; p.name = e.snap.name; }
+    p.kcal += sign(e) * (e.kcal || 0);
+  }
+  const top = [...prod.values()]
+    .filter((p) => p.kcal > 0)
+    .sort((a, b) => b.kcal - a.kcal)
+    .map((p) => ({ ...p, share: total > 0 ? p.kcal / total : 0 }));
+
+  // Alkohol: kcal der alkoholischen Getränke und Gramm Alkohol insgesamt
+  // (auch aus anderen Produkten, z. B. Weinbrandbohnen)
+  let drinkKcal = 0;
+  let grams = 0;
+  for (const e of list) {
+    if (e.snap.isAlcohol) drinkKcal += sign(e) * (e.kcal || 0);
+    if (e.n && e.n.alcohol) grams += sign(e) * e.n.alcohol;
+  }
+  const alcohol = {
+    kcal: drinkKcal,
+    perDay: drinkKcal / nDays,
+    share: total > 0 ? drinkKcal / total : 0,
+    grams,
+    gramsPerWeek: (grams / nDays) * 7,
+    top: top.filter((p) => p.isAlcohol),
+  };
+
+  return {
+    from, to, nDays, count: list.length,
+    total, avg: total / nDays,
+    avgWithoutAlcohol: (total - drinkKcal) / nDays,
+    byType, perDay: days.map((d) => ({ date: d, kcal: perDay.get(d) })),
+    weeks, top, alcohol,
+    nutrients: totals(list),
+  };
+}

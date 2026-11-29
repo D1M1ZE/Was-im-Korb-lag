@@ -19,27 +19,28 @@ an Claude für Ernährungstipps.
   berichten, was fertig ist, was ungetestet ist und was als Nächstes käme.
 - Entwicklungs-Branch: `claude/exciting-brahmagupta-aax73n` (noch **nicht** nach `main` gemergt).
 
-## Stand (Schritte 1–3 von 5 fertig)
+## Stand (Schritte 1–4 von 5 fertig)
 
 - Scan per Kamera (ZXing) oder Eintippen; bekannte Produkte sofort buchen mit „Rückgängig“.
 - Unbekannt → Open Food Facts → Kontrollformular; offline/fehlende Daten → Name, Gramm, kcal abfragen.
 - Multipack-Frage, Produktliste (bearbeiten, ignorieren, löschen), Snapshot der Werte pro Buchung.
 - Tab „Eintragen“: **Ohne Barcode** (BLS-Suche + Gramm + essbarer Anteil), **Auswärts** (Favoriten,
   optional Gerichte angeben, lernt mit), **Weggeworfen** (Restgewicht).
-- Verlauf nach Tagen; Nährwert-Übersicht (7/28 Tage/gesamt, Ø pro Tag, „erfasst X %“).
+- Tab „Verlauf“ mit Bereichen **Auswertung** und **Tage**. Auswertung: Zeitraum-Chips 7/28 (Standard)/90/
+  Gesamt/Eigener (von–bis), Kacheln Ø kcal/Tag und Ø ohne Alkohol, Zusammensetzung nach Art, kcal pro
+  Woche (Ø/Tag, ISO-KW), Tages-Säulen (antippen = Wert, bis 92 Tage), Top-Produkte nach kcal (Weggeworfenes
+  abgezogen), Alkohol (kcal aus Getränken mit `isAlcohol`, Gramm Alkohol aus `n.alcohol` aller Produkte),
+  Nährwerte pro Woche (Auswahl), Dialog „Alle Nährwerte (Ø pro Tag)“ mit „erfasst X %“.
+  Anlauf-Hinweis, wenn der Zeitraum in die ersten 14 Tage nach der ersten Buchung fällt.
 - 40 Nährwerte inkl. Vitamine, Mineralstoffe, Jod, Omega-3/-6 aus dem BLS 4.0.
+- Knopf „Daten“ oben rechts: Backup (JSON) speichern/teilen, einspielen (zusammenführen), CSV für Claude
+  mit Zeitraum (28/90 Tage/alles), Backup-Erinnerung nach 7 Tagen (Toast 1× pro Tag, roter Punkt).
 
 ## Nächste Schritte
 
-1. **Schritt 4 – Auswertung:** Ansichten „Gesamt“ und „Zeitfenster“ (frei wählbar, Standard 28 Tage):
-   kcal pro Tag und Woche, Nährwerte pro Woche, **Top-Produkte nach kcal** (wo lohnt ein Tausch),
-   **Alkohol getrennt**. Hinweis anzeigen: Anfangs zu niedrig, weil Vorräte vor dem ersten Scan fehlen.
-2. **Schritt 4 – Export/Import:** CSV und JSON (Datum, Produkt, Gramm, essbarer Anteil, kcal, Nährwerte,
-   Art der Buchung), gut an Claude weitergebbar; Import (Backup zurückspielen); **wöchentliche
-   Backup-Erinnerung** (Meta-Eintrag `lastBackup` in IndexedDB ist dafür vorgesehen).
-3. **Schritt 5 – Feinschliff, Test auf dem echten Handy.**
-4. Veröffentlichen: PR nach `main`, dann GitHub Pages einschalten (Settings → Pages → Branch `main`, `/`).
-5. Später (laut Plan): Tagesziel, Körperdaten, Wunschtempo; optional Vorrats-Inventur.
+1. **Schritt 5 – Feinschliff, Test auf dem echten Handy.**
+2. Veröffentlichen: PR nach `main`, dann GitHub Pages einschalten (Settings → Pages → Branch `main`, `/`).
+3. Später (laut Plan): Tagesziel, Körperdaten, Wunschtempo; optional Vorrats-Inventur.
 
 ## Offene Punkte / bekannte Grenzen
 
@@ -72,6 +73,16 @@ an Claude für Ernährungstipps.
   auch nachträglich. Für Mahlzeiten ohne Angabe schätzt `withEstimates()` (js/calc.js) die Nährwerte
   pro kcal aus den angegebenen Gerichten; ab `LEARN_MIN` = 3 Angaben auch die kcal (nur wenn `auto`,
   d. h. kcal nicht von Hand geändert). Dynamisch berechnet, wirkt rückwirkend; gespeichert wird nichts davon.
+- **Backup-Import führt zusammen statt zu ersetzen** (sicherer, nichts geht verloren). Buchung gilt als
+  vorhanden bei gleichem `ts|type|productId` – absichtlich ohne kcal, damit nachträglich ergänzte
+  Kantinen-Mahlzeiten nicht doppelt kommen. Produkte: neueres `updatedAt` gewinnt; unveränderte
+  Standard-Favoriten (`seeded`, `createdAt === updatedAt`) verlieren gegen das Backup (Handywechsel).
+  `lastBackup`/`backupNag` gehören zum Gerät und werden nicht mitgesichert.
+- **CSV für Claude:** Komma-getrennt, Punkt als Dezimalzeichen, UTF-8 mit BOM; Weggeworfenes mit
+  negativen kcal/Nährwerten (Gramm positiv). Kantine ohne Angabe enthält die Schätzung (`withEstimates`).
+- **Auswertung:** Zeitraum beginnt nie vor der ersten Buchung (leere Tage würden den Schnitt drücken).
+  Wochen am Rand zählen nur Tage im Zeitraum. Diagramme bewusst schlicht in HTML/CSS (eine Farbe, Zahl
+  direkt am Balken, Alkohol zusätzlich schraffiert), keine Bibliothek.
 - **Doppelbuchung vermeiden:** gleicher Code wird 2,5 s nach einem Scan ignoriert, solange er im Bild bleibt.
 - Netzwerkfreigabe für die Cloud-Umgebung (blsdb.de) hat der Nutzer abgelehnt; er lädt Dateien selbst hoch.
 
@@ -80,16 +91,18 @@ an Claude für Ernährungstipps.
 | Datei | Inhalt |
 |---|---|
 | `index.html`, `css/app.css` | Oberfläche (4 Tabs: Scannen, Eintragen, Verlauf, Produkte; Dialoge) |
-| `js/app.js` | gesamte UI-Logik: Scan-Ablauf, Formulare, Listen, Kantinen-Dialog, Nährwert-Übersicht |
+| `js/app.js` | gesamte UI-Logik: Scan-Ablauf, Formulare, Listen, Kantinen-Dialog, Auswertung, Daten-Dialog |
 | `js/calc.js` | reine Rechenfunktionen: `profileFor`, `makeEntry`, `makeMeal`, `totals`, `withEstimates` |
 | `js/nutrients.js` | Katalog der 40 Nährwerte (Schlüssel, Name, Einheit, Gruppe, OFF-Feld) |
 | `js/refdb.js` | BLS laden, Suche mit Rangfolge (`mode`: shop/dish/all), OFF-Kategorien → BLS |
 | `js/db.js` | IndexedDB `korb`: Stores `products`, `entries`, `meta` |
+| `js/stats.js` | reine Funktionen der Auswertung: `periodStats`, `rangeFor`, `inRampUp`, Wochen/KW |
+| `js/backup.js` | reine Funktionen: Backup bauen/prüfen (`parseBackup`), `planImport`, `toCSV`, Erinnerung |
 | `js/off.js` | Open-Food-Facts-API → Produktformat |
 | `js/scanner.js` | Kamera + Decodier-Schleife, Prüfziffer |
 | `data/bls.json` | BLS kompakt (`keys` + `[code, name, werte[], essbar?]`), ~1,8 MB |
 | `tools/gen_bls.py` | erzeugt `data/bls.json` aus `BLS_4_0_Daten_2025_DE.xlsx` (nicht im Repo; blsdb.de/download) |
-| `sw.js` | Service Worker, Cache-first. **Bei jeder Änderung an App-Dateien `VERSION` erhöhen** (aktuell v3) |
+| `sw.js` | Service Worker, Cache-first. **Bei jeder Änderung an App-Dateien `VERSION` erhöhen** (aktuell v5) |
 
 **Datenmodell (Kurzform)**
 - Produkt: `{ id, kind: 'barcode'|'loose'|'meal', name, brand, grams, drainedGrams, edible (0–1),
@@ -103,7 +116,7 @@ an Claude für Ernährungstipps.
 ## Testen
 
 ```bash
-node tests/unit.mjs                 # Rechnung, BLS, Kantinen-Schätzung (ohne Browser)
+node tests/unit.mjs                 # Rechnung, BLS, Kantinen-Schätzung, Backup/CSV, Auswertung (ohne Browser)
 python3 tests/make_fake_camera.py   # einmalig: Testvideo mit Barcode für die simulierte Kamera
 node tests/e2e.js                   # Browser-Test, startet eigenen Server auf Port 8765
 ```

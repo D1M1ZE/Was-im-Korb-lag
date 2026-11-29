@@ -7,7 +7,7 @@ Die Daten bleiben **nur lokal im Browser** (IndexedDB). Der Code ist öffentlich
 
 ## Stand
 
-Schritte 1–3 aus dem Plan sind fertig:
+Schritte 1–4 aus dem Plan sind fertig:
 
 - **Scannen:** Barcode per Kamera (ZXing, ohne Google-Dienste, läuft auch auf GrapheneOS) oder eintippen.
   Bekannte Produkte werden sofort gebucht, mit „Rückgängig“.
@@ -22,10 +22,28 @@ Schritte 1–3 aus dem Plan sind fertig:
 - **Alle Nährwerte:** 40 Werte, darunter Vitamine (A, D, E, K, C, alle B-Vitamine, Biotin, Folat),
   Mineralstoffe (Calcium, Eisen, Magnesium, Kalium, Zink, Jod, …), Omega-3/-6, Cholesterin, Alkohol.
 - **Produktliste** mit Bearbeiten, Ignorieren, Löschen. Jede Buchung speichert eine Kopie der Werte.
-- **Verlauf** nach Tagen und Nährwert-Übersicht (7 Tage, 28 Tage, gesamt) als Durchschnitt pro Tag.
+- **Auswertung** (Tab „Verlauf“): Zeitraum 7/28/90 Tage, gesamt oder frei wählbar. Ø kcal pro Tag (auch
+  ohne Alkohol), kcal pro Woche und pro Tag, **Top-Produkte nach kcal** (wo ein Tausch lohnt), **Alkohol
+  getrennt** (kcal aus Getränken, Gramm reiner Alkohol pro Woche), Nährwerte pro Woche und alle
+  Nährwerte als Durchschnitt pro Tag. In den ersten 14 Tagen weist die App darauf hin, dass die Werte zu
+  niedrig sind (Vorräte von vor dem ersten Scan fehlen).
+- **Verlauf** nach Tagen (Bereich „Tage“).
+- **Daten & Backup** (Knopf oben rechts): Backup als JSON-Datei speichern oder teilen, Backup wieder
+  einspielen (ergänzt nur, löscht nichts), Tabelle (CSV) für Claude mit Zeitraum. Nach 7 Tagen ohne
+  Backup erinnert die App (einmal am Tag, roter Punkt am Knopf).
 - Offline nutzbar, installierbar auf dem Startbildschirm.
 
-Als Nächstes: Auswertung (Top-Produkte, Wochenansicht, Alkohol getrennt), Export/Import mit Backup-Erinnerung.
+Als Nächstes: Feinschliff und Test auf dem echten Handy.
+
+## Backup und Export für Claude
+
+- **Backup speichern:** eine JSON-Datei mit allem (Buchungen, Produkte, Favoriten). Landet unter
+  „Downloads“ oder geht über „Teilen …“ direkt in eine Cloud-App oder per Mail.
+- **Backup einspielen:** fehlende Buchungen und Produkte kommen dazu, Vorhandenes bleibt. Doppeltes
+  Einspielen schadet nicht. Bei Produkten gewinnt das zuletzt geänderte.
+- **CSV für Claude:** eine Zeile pro Buchung mit Datum, Uhrzeit, Art, Produkt, Gramm, essbarem Anteil,
+  kcal, allen 40 Nährwerten und bei Kantinen-Mahlzeiten den Bestandteilen. Weggeworfenes hat negative
+  Werte, sodass man einfach aufsummieren kann. Geschätzte Kantinen-Werte sind markiert.
 
 ## Woher die Nährwerte kommen
 
