@@ -72,11 +72,11 @@
     <!-- Verlauf -->
     <section id="view-history" class="view">
       <div class="segments" role="tablist">
-        <button data-hseg="stats" class="active">Auswertung</button>
-        <button data-hseg="days">Tage</button>
+        <button data-hseg="days" class="active">Buchungen</button>
+        <button data-hseg="stats">Auswertung</button>
       </div>
 
-      <div id="hseg-stats" class="hseg active">
+      <div id="hseg-stats" class="hseg">
         <div id="st-range" class="chips" role="group" aria-label="Zeitraum">
           <button data-days="7">7 Tage</button>
           <button data-days="28" class="active">28 Tage</button>
@@ -91,13 +91,16 @@
         <div id="stats"></div>
       </div>
 
-      <div id="hseg-days" class="hseg">
+      <div id="hseg-days" class="hseg active">
+        <p class="small">Alles, was du gebucht hast. Antippen zum Ändern (Datum, Uhrzeit, Menge) oder Löschen.</p>
         <div id="history"></div>
       </div>
     </section>
 
     <!-- Produkte -->
     <section id="view-products" class="view">
+      <p class="small">Deine Produkte mit ihren Nährwerten, damit du sie beim nächsten Mal nicht neu eingeben musst.
+        Was du wann gebucht hast, steht unter <strong>Verlauf → Buchungen</strong>.</p>
       <input id="product-search" type="search" placeholder="Produkt suchen" aria-label="Produkt suchen">
       <ul id="products" class="list"></ul>
     </section>
@@ -113,7 +116,7 @@
   <!-- Produktformular (Neu / Kontrolle / Bearbeiten) -->
   <dialog id="product-dialog">
     <form id="product-form" method="dialog" novalidate>
-      <h2 id="pf-title">Produkt</h2>
+      <h2 id="pf-title" tabindex="-1" autofocus>Produkt</h2>
       <p id="pf-note" class="note"></p>
 
       <div id="pf-multipack" class="multipack" hidden>
@@ -185,7 +188,7 @@
   <!-- Menge eingeben (ohne Barcode / weggeworfen / auswärts) -->
   <dialog id="amount-dialog">
     <form id="amount-form" method="dialog" novalidate>
-      <h2 id="am-title"></h2>
+      <h2 id="am-title" tabindex="-1" autofocus></h2>
       <p id="am-info" class="small"></p>
       <div class="grid2">
         <label id="am-value-label"><span id="am-value-text">Gramm</span>
@@ -201,10 +204,31 @@
     </form>
   </dialog>
 
+  <!-- Buchung bearbeiten -->
+  <dialog id="entry-dialog">
+    <form id="entry-form" method="dialog" novalidate>
+      <h2 id="ed-title" tabindex="-1" autofocus></h2>
+      <p id="ed-info" class="small"></p>
+      <label>Wann<input name="when" type="datetime-local" required></label>
+      <div class="grid2">
+        <label>Gramm<input name="grams" type="number" inputmode="decimal" step="any" min="0" required></label>
+        <label>Essbarer Anteil (%)<input name="ediblePct" type="number" inputmode="decimal" step="any" min="1" max="100"></label>
+      </div>
+      <p id="ed-preview" class="preview"></p>
+      <p class="small">Die Nährwerte pro 100 g bleiben wie beim Buchen. Andere Werte fürs Produkt unter
+        „Produkte“ ändern, das gilt dann für neue Buchungen.</p>
+      <div class="actions">
+        <button type="button" id="ed-delete" class="danger">Löschen</button>
+        <button type="button" id="ed-cancel" class="secondary">Abbrechen</button>
+        <button type="submit" id="ed-ok">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Referenz-Lebensmittel wählen -->
   <dialog id="ref-dialog">
     <form method="dialog" id="ref-form">
-      <h2>Referenz-Lebensmittel</h2>
+      <h2 tabindex="-1" autofocus>Referenz-Lebensmittel</h2>
       <input id="ref-search" type="search" placeholder="Suchen" aria-label="Referenz suchen" autocomplete="off">
       <ul id="ref-list" class="list scroll"></ul>
       <div class="row-buttons">
@@ -217,8 +241,8 @@
   <!-- Auswärts essen: Mahlzeit buchen / bearbeiten -->
   <dialog id="meal-dialog">
     <form id="meal-form" method="dialog" novalidate>
-      <h2 id="ml-title"></h2>
-      <p id="ml-date" class="small"></p>
+      <h2 id="ml-title" tabindex="-1" autofocus></h2>
+      <label>Wann<input name="when" type="datetime-local" required></label>
 
       <h3 class="sub-head">Was gab es? <span class="small">(optional)</span></h3>
       <ul id="ml-components" class="list compact"></ul>
@@ -237,6 +261,7 @@
       <p id="ml-total" class="preview"></p>
 
       <div class="actions">
+        <button type="button" id="ml-delete" class="danger" hidden>Löschen</button>
         <button type="button" id="ml-cancel" class="secondary">Abbrechen</button>
         <button type="submit" id="ml-ok">Buchen</button>
       </div>
@@ -245,7 +270,7 @@
 
   <!-- Nährwert-Übersicht -->
   <dialog id="nutr-dialog">
-    <h2 id="nutr-title"></h2>
+    <h2 id="nutr-title" tabindex="-1" autofocus></h2>
     <p id="nutr-info" class="small"></p>
     <div id="nutr-body"></div>
     <p class="small source">Nährwerte: Max Rubner-Institut, Bundeslebensmittelschlüssel (BLS) 4.0, CC BY 4.0; Packungsangaben; Open Food Facts</p>
@@ -254,7 +279,7 @@
 
   <!-- Daten: Backup, Export für Claude, Import -->
   <dialog id="data-dialog">
-    <h2>Daten &amp; Backup</h2>
+    <h2 tabindex="-1" autofocus>Daten &amp; Backup</h2>
     <p id="dd-status" class="note"></p>
 
     <h3 class="sub-head">Backup</h3>
@@ -287,6 +312,22 @@
       <button type="button" id="dd-import" class="secondary">Backup-Datei wählen</button>
       <input type="file" id="dd-file" accept=".json,application/json" hidden>
     </div>
+
+    <details id="dd-dev">
+      <summary>Zum Testen</summary>
+      <p class="small">Solange du die App ausprobierst. Beispieldaten sind markiert und lassen sich jederzeit
+        wieder entfernen, ohne deine eigenen Buchungen anzufassen.</p>
+      <div class="row-buttons left">
+        <button type="button" id="dd-demo-add" class="secondary small-btn">Beispieldaten (6 Wochen) hinzufügen</button>
+        <button type="button" id="dd-demo-del" class="secondary small-btn">Beispieldaten entfernen</button>
+      </div>
+      <div class="row-buttons left">
+        <button type="button" id="dd-clear-entries" class="danger small-btn">Alle Buchungen löschen</button>
+        <button type="button" id="dd-clear-all" class="danger small-btn">Alles zurücksetzen</button>
+      </div>
+      <p class="small">„Alles zurücksetzen“ löscht auch Produkte und Favoriten, wie bei einer Neuinstallation.</p>
+    </details>
+    <p id="dd-version" class="small source"></p>
 
     <div class="actions"><button type="button" id="dd-close">Schließen</button></div>
   </dialog>

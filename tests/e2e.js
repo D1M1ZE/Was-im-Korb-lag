@@ -209,6 +209,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
     }
   });
   await p3.click('[data-view=history]');
+  await p3.click('[data-hseg=stats]');
   await p3.waitForSelector('#stats .tile');
   const s28 = await p3.textContent('#stats');
   ok(!s28.includes('Hinweis: Du erfasst') && s28.includes('Kartoffelchips') && s28.includes('Alkohol'), '28 Tage: kein Anlauf-Hinweis, Top + Alkohol');
@@ -232,6 +233,87 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   ok((await p3.textContent('#stats')).includes('g/Tag'), 'Nährwert pro Woche wählbar');
   await p3.screenshot({ path: `${S}/s4-stats-custom.png`, fullPage: true });
   await ctx3.close();
+
+  // 11) Bearbeiten, Tastatur, Testwerkzeuge
+  const ctx4 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p4 = await ctx4.newPage();
+  p4.on('pageerror', (e) => errors.push(e.message));
+  await ctx4.route(/openfoodfacts/, (route) => route.fulfill({ json: { status: 1, product: {
+    product_name: 'Steinofen-Pizza Salami', brands: 'Testmarke', product_quantity: '350', product_quantity_unit: 'g',
+    nutriments: { 'energy-kcal_100g': 250, fat_100g: 10, proteins_100g: 10, carbohydrates_100g: 28, salt_100g: 1.3 } } } }));
+  await p4.goto('http://localhost:8765/');
+  await p4.fill('#manual-code', '4006381333931');
+  await p4.click('#manual-form button');
+  await p4.waitForSelector('#product-dialog[open]');
+  await p4.click('#pf-save');
+  await p4.waitForTimeout(300);
+  const n4 = () => p4.evaluate(async () => (await window.__korb.db.allEntries()).length);
+  // Produkt antippen: keine Tastatur (kein Eingabefeld im Fokus)
+  await p4.click('[data-view=products]');
+  await p4.waitForSelector('#products li:has-text("Steinofen-Pizza")');
+  await p4.screenshot({ path: `${S}/s5-products.png` });
+  ok((await p4.textContent('#products')).includes('Mit Barcode') && (await p4.textContent('#products')).includes('1× gebucht'), 'Produkte gruppiert, „1× gebucht“');
+  await p4.click('#products li:has-text("Steinofen-Pizza")');
+  await p4.waitForSelector('#product-dialog[open]');
+  ok(await p4.evaluate(() => !['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)), 'Produkt öffnen: kein Eingabefeld im Fokus (keine Tastatur)');
+  await p4.click('#pf-cancel');
+  // Kantine für gestern buchen
+  await p4.click('[data-view=add]');
+  await p4.click('[data-seg=meal]');
+  await p4.click('#meal-list li:has-text("Kantine Mittag")');
+  await p4.waitForSelector('#meal-dialog[open]');
+  ok(await p4.evaluate(() => document.activeElement.tagName !== 'INPUT'), 'Kantine öffnen: keine Tastatur');
+  const yesterday = await p4.evaluate(() => { const d = new Date(); d.setDate(d.getDate() - 1); d.setHours(12, 30, 0, 0);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T12:30`; });
+  await p4.fill('#meal-form [name=when]', yesterday);
+  await p4.click('#ml-ok');
+  await p4.waitForTimeout(300);
+  // Verlauf zeigt zuerst die Buchungen
+  await p4.click('[data-view=history]');
+  await p4.waitForTimeout(300);
+  ok(await p4.isVisible('#history') && (await p4.locator('#history .day-head').count()) === 2, 'Verlauf → Buchungen sofort sichtbar, 2 Tage (heute + gestern)');
+  // Pizza bearbeiten: halbe Menge, auf gestern verschieben
+  await p4.click('#history li:has-text("Steinofen-Pizza")');
+  await p4.waitForSelector('#entry-dialog[open]');
+  ok(await p4.evaluate(() => document.activeElement.tagName !== 'INPUT'), 'Buchung öffnen: keine Tastatur');
+  await p4.fill('#entry-form [name=grams]', '175');
+  ok((await p4.textContent('#ed-preview')).startsWith('438 kcal (vorher 875 kcal)'), 'Vorschau: ' + await p4.textContent('#ed-preview'));
+  await p4.fill('#entry-form [name=when]', yesterday.replace('12:30', '19:00'));
+  await p4.screenshot({ path: `${S}/s5-edit.png` });
+  await p4.click('#ed-ok');
+  await p4.waitForTimeout(300);
+  ok((await p4.locator('#history .day-head').count()) === 1, 'Pizza auf gestern verschoben → nur noch 1 Tag');
+  const pz = await p4.evaluate(async () => (await window.__korb.db.allEntries()).find((e) => e.snap.name.includes('Pizza')));
+  ok(pz.grams === 175 && Math.abs(pz.kcal - 437.5) < 0.1 && Math.abs(pz.n.protein - 17.5) < 0.01, `gespeichert: ${pz.grams} g, ${pz.kcal} kcal, ${pz.n.protein} g Eiweiß`);
+  // Kantine im Verlauf öffnen und löschen
+  p4.once('dialog', (d) => d.accept());
+  await p4.click('#history li:has-text("Kantine Mittag")');
+  await p4.waitForSelector('#meal-dialog[open]');
+  ok((await p4.inputValue('#meal-form [name=when]')) === yesterday, 'Kantine: Datum/Uhrzeit vorbelegt');
+  await p4.click('#ml-delete');
+  await p4.waitForTimeout(300);
+  ok((await n4()) === 1, 'Kantine gelöscht');
+  // Testwerkzeuge
+  await p4.click('#data-btn');
+  await p4.click('#dd-dev summary');
+  await p4.click('#dd-demo-add');
+  await p4.waitForTimeout(400);
+  const withDemo = await n4();
+  ok(withDemo > 40, `Beispieldaten: ${withDemo - 1} Buchungen`);
+  await p4.screenshot({ path: `${S}/s5-dev.png` });
+  await p4.click('#dd-demo-del');
+  await p4.waitForTimeout(300);
+  ok((await n4()) === 1, 'Beispieldaten entfernt, eigene Buchung bleibt');
+  p4.once('dialog', (d) => d.accept());
+  await p4.click('#dd-clear-entries');
+  await p4.waitForTimeout(300);
+  ok((await n4()) === 0 && (await p4.evaluate(async () => (await window.__korb.db.allProducts()).length)) >= 4, 'Alle Buchungen gelöscht, Produkte bleiben');
+  p4.once('dialog', (d) => d.accept());
+  await Promise.all([p4.waitForEvent('load'), p4.click('#dd-clear-all')]);
+  await p4.waitForTimeout(500);
+  const prods = await p4.evaluate(async () => (await window.__korb.db.allProducts()).map((p) => p.name));
+  ok(prods.length === 3 && !prods.some((x) => x.includes('Pizza')), 'Alles zurückgesetzt, Standard-Favoriten neu angelegt');
+  await ctx4.close();
 
   ok((await n()) === 6, 'Buchungen gesamt: ' + await n());
   ok(errors.length === 0, 'keine JS-Fehler ' + JSON.stringify(errors));

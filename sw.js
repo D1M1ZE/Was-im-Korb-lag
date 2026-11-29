@@ -1,6 +1,6 @@
 // Service Worker: hält die App offline verfügbar.
 // Bei Änderungen an den Dateien VERSION erhöhen, damit Handys das Update laden.
-const VERSION = 'v5';
+const VERSION = 'v6';
 const CACHE = 'korb-' + VERSION;
 const FILES = [
   './',
@@ -15,6 +15,7 @@ const FILES = [
   'js/refdb.js',
   'js/backup.js',
   'js/stats.js',
+  'js/demo.js',
   'data/bls.json',
   'vendor/zxing.min.js',
   'manifest.webmanifest',

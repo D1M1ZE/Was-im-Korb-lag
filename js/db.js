@@ -118,6 +118,29 @@ export async function importData({ products, entries, meta }) {
   });
 }
 
+// Mehrere Buchungen auf einmal löschen
+export async function deleteEntries(ids) {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('entries', 'readwrite');
+    const es = tx.objectStore('entries');
+    for (const id of ids) es.delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+// Stores leeren (zum Testen: alles zurücksetzen)
+export async function clearStores(names) {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(names, 'readwrite');
+    for (const n of names) tx.objectStore(n).clear();
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 // Bittet den Browser, die Daten nicht automatisch zu löschen.
 export async function requestPersistence() {
   try {
