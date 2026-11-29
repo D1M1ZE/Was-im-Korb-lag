@@ -188,3 +188,13 @@ input::placeholder { color: var(--muted); opacity: .7; }
 .nutr-table td { padding: 4px 0; border-top: 1px solid var(--line); }
 .nutr-table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; padding-left: 8px; }
 .nutr-table td.cov { color: var(--muted); font-size: 12px; text-align: right; white-space: nowrap; padding-left: 8px; }
+
+/* Auswärts-Dialog */
+.sub-head { font-size: 15px; margin: 12px 0 6px; }
+.list.compact li { padding: 6px 10px; }
+.list.compact li input { width: 76px; padding: 6px 8px; text-align: right; }
+.list.compact li .unit { color: var(--muted); font-size: 13px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.chips button { background: var(--line); color: var(--text); padding: 6px 10px; font-size: 14px; border-radius: 16px; }
+.source { margin-top: 10px; font-size: 12px; }
+.est { color: var(--muted); }

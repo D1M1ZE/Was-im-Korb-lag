@@ -153,3 +153,78 @@ export function parseMultipack(quantity) {
   if (count < 2) return null;
   return { count, unitGrams: amount };
 }
+
+// ---------------------------------------------------------------- Auswärts essen
+
+function addInto(target, n) {
+  for (const k in n) target[k] = (target[k] || 0) + n[k];
+}
+
+// Mahlzeit (Kantine, Restaurant …). Optional mit Bestandteilen:
+//   components = [{ refId, name, grams, per100 }]
+// Mit Bestandteilen werden kcal und alle Nährwerte daraus berechnet.
+// Ohne Angabe zählt die geschätzte kcal-Zahl; `auto` = kcal wurde nicht von
+// Hand geändert, darf also später durch den gelernten Durchschnitt ersetzt werden.
+export function makeMeal({ product, kcal, components, auto = false, now = new Date() }) {
+  const e = makeEntry({ type: 'meal', product, kcal, now });
+  if (components && components.length) {
+    e.components = components.map((c) => ({
+      refId: c.refId, name: c.name, grams: Number(c.grams) || 0,
+      n: amountsFor(Number(c.grams) || 0, 1, c.per100 || {}),
+    }));
+    e.n = {};
+    for (const c of e.components) addInto(e.n, c.n);
+    e.kcal = round1(e.n.kcal || 0);
+    e.auto = false;
+  } else {
+    e.auto = !!auto;
+  }
+  return e;
+}
+
+// Lernt aus Mahlzeiten mit angegebenen Gerichten: pro Favorit (productId) und
+// insgesamt die Summe aller Nährwerte und kcal.
+export function mealProfiles(entries) {
+  const by = new Map();
+  const all = { n: {}, kcal: 0, count: 0 };
+  for (const e of entries) {
+    if (e.type !== 'meal' || !e.components || !e.components.length) continue;
+    if (!by.has(e.productId)) by.set(e.productId, { n: {}, kcal: 0, count: 0 });
+    for (const p of [by.get(e.productId), all]) {
+      addInto(p.n, e.n);
+      p.kcal += e.kcal;
+      p.count++;
+    }
+  }
+  return { by, all };
+}
+
+// Ab so vielen angegebenen Mahlzeiten wird auch die kcal-Zahl gelernt.
+export const LEARN_MIN = 3;
+
+// Gelernter kcal-Durchschnitt eines Favoriten (oder null).
+export function learnedKcal(profiles, productId) {
+  const p = profiles.by.get(productId);
+  return p && p.count >= LEARN_MIN ? round1(p.kcal / p.count) : null;
+}
+
+// Ergänzt Mahlzeiten ohne Angabe um geschätzte Nährwerte: Nährstoffe pro kcal
+// wie bei den angegebenen Gerichten desselben Favoriten (sonst aller Favoriten).
+// Bei nicht von Hand geänderten kcal wird auch die kcal-Zahl gelernt.
+// Gibt neue Objekte zurück; gespeicherte Buchungen bleiben unverändert.
+export function withEstimates(entries) {
+  const profiles = mealProfiles(entries);
+  return entries.map((e) => {
+    if (e.type !== 'meal' || (e.components && e.components.length)) return e;
+    const own = profiles.by.get(e.productId);
+    const p = own || (profiles.all.count ? profiles.all : null);
+    if (!p || !(p.kcal > 0)) return e;
+    let kcal = e.kcal;
+    const lk = learnedKcal(profiles, e.productId);
+    if (e.auto && lk != null) kcal = lk;
+    const n = {};
+    for (const k in p.n) n[k] = (p.n[k] / p.kcal) * kcal;
+    n.kcal = kcal;
+    return { ...e, kcal, n, estimated: true, estFrom: p.count };
+  });
+}

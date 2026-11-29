@@ -10,6 +10,8 @@ export const NUTRIENTS = [
   { key: 'satFat', label: 'davon gesättigte Fettsäuren', unit: 'g', group: 'Makro', label_: true, off: 'saturated-fat' },
   { key: 'monoFat', label: 'einfach ungesättigte Fettsäuren', unit: 'g', group: 'Makro', off: 'monounsaturated-fat' },
   { key: 'polyFat', label: 'mehrfach ungesättigte Fettsäuren', unit: 'g', group: 'Makro', off: 'polyunsaturated-fat' },
+  { key: 'omega3', label: 'davon Omega-3', unit: 'g', group: 'Makro', off: 'omega-3-fat' },
+  { key: 'omega6', label: 'davon Omega-6', unit: 'g', group: 'Makro', off: 'omega-6-fat' },
   { key: 'cholesterol', label: 'Cholesterin', unit: 'mg', group: 'Makro', off: 'cholesterol', offFactor: 1e3 },
   { key: 'carbs', label: 'Kohlenhydrate', unit: 'g', group: 'Makro', label_: true, off: 'carbohydrates' },
   { key: 'sugar', label: 'davon Zucker', unit: 'g', group: 'Makro', label_: true, off: 'sugars' },
@@ -29,7 +31,8 @@ export const NUTRIENTS = [
   { key: 'zinc', label: 'Zink', unit: 'mg', group: 'Mineralstoffe', off: 'zinc', offFactor: 1e3 },
   { key: 'copper', label: 'Kupfer', unit: 'mg', group: 'Mineralstoffe', off: 'copper', offFactor: 1e3 },
   { key: 'manganese', label: 'Mangan', unit: 'mg', group: 'Mineralstoffe', off: 'manganese', offFactor: 1e3 },
-  { key: 'selenium', label: 'Selen', unit: 'µg', group: 'Mineralstoffe', off: 'selenium', offFactor: 1e6 },
+  { key: 'iodine', label: 'Jod', unit: 'µg', group: 'Mineralstoffe', off: 'iodine', offFactor: 1e6 },
+  { key: 'fluoride', label: 'Fluorid', unit: 'µg', group: 'Mineralstoffe', off: 'fluoride', offFactor: 1e6 },
 
   // Vitamine
   { key: 'vitA', label: 'Vitamin A (RAE)', unit: 'µg', group: 'Vitamine', off: 'vitamin-a', offFactor: 1e6 },
@@ -43,9 +46,9 @@ export const NUTRIENTS = [
   { key: 'niacin', label: 'Niacin (B3)', unit: 'mg', group: 'Vitamine', off: 'vitamin-pp', offFactor: 1e3 },
   { key: 'vitB5', label: 'Pantothensäure (B5)', unit: 'mg', group: 'Vitamine', off: 'pantothenic-acid', offFactor: 1e3 },
   { key: 'vitB6', label: 'Vitamin B6', unit: 'mg', group: 'Vitamine', off: 'vitamin-b6', offFactor: 1e3 },
-  { key: 'folate', label: 'Folat', unit: 'µg', group: 'Vitamine', off: 'vitamin-b9', offFactor: 1e6 },
+  { key: 'biotin', label: 'Biotin', unit: 'µg', group: 'Vitamine', off: 'biotin', offFactor: 1e6 },
+  { key: 'folate', label: 'Folat-Äquivalent', unit: 'µg', group: 'Vitamine', off: 'vitamin-b9', offFactor: 1e6 },
   { key: 'vitB12', label: 'Vitamin B12', unit: 'µg', group: 'Vitamine', off: 'vitamin-b12', offFactor: 1e6 },
-  { key: 'choline', label: 'Cholin', unit: 'mg', group: 'Vitamine' },
 ];
 
 export const BY_KEY = Object.fromEntries(NUTRIENTS.map((n) => [n.key, n]));

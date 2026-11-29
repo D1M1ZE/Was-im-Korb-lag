@@ -13,39 +13,49 @@ Schritte 1–3 aus dem Plan sind fertig:
   Bekannte Produkte werden sofort gebucht, mit „Rückgängig“.
 - **Unbekannte Produkte:** Abfrage bei Open Food Facts mit Kontrollformular; fehlen Daten oder gibt es
   keine Verbindung, werden Name, Gramm und kcal abgefragt. Multipacks werden erkannt.
-- **Ohne Barcode** (Obst, Gemüse, Metzger, Bäcker): aus 181 Lebensmitteln wählen, Gramm eingeben.
-  Der essbare Anteil (Knochen, Schale) ist vorbelegt und änderbar. Benutzte Einträge landen unter „Meine“.
-  Was fehlt, findet sich in der kompletten USDA-Datenbank (englisch, ~8.800 Einträge).
-- **Auswärts:** Favoriten wie „Kantine Mittag“ mit geschätzten kcal, nachträglich änderbar.
+- **Ohne Barcode** (Obst, Gemüse, Metzger, Bäcker): Suche in allen 7.140 Lebensmitteln des
+  Bundeslebensmittelschlüssels, Gramm eingeben. Der essbare Anteil (Knochen, Schale) ist vorbelegt
+  und änderbar. Benutzte Einträge landen unter „Meine“.
+- **Auswärts:** Favoriten wie „Kantine Mittag“. Optional angeben, was es gab (Gerichte und Beilagen aus
+  dem BLS mit Portionsgröße), auch nachträglich. Die App lernt daraus (siehe unten).
 - **Weggeworfen:** Restgewicht eingeben, wird mit den Werten des letzten Kaufs abgezogen.
-- **Alle Nährwerte:** Neben kcal und Makros auch Vitamine (A, D, E, K, C, B-Gruppe, Folat), Mineralstoffe
-  (Calcium, Eisen, Magnesium, Zink, Selen, …), Fettsäuren und Cholesterin.
+- **Alle Nährwerte:** 40 Werte, darunter Vitamine (A, D, E, K, C, alle B-Vitamine, Biotin, Folat),
+  Mineralstoffe (Calcium, Eisen, Magnesium, Kalium, Zink, Jod, …), Omega-3/-6, Cholesterin, Alkohol.
 - **Produktliste** mit Bearbeiten, Ignorieren, Löschen. Jede Buchung speichert eine Kopie der Werte.
 - **Verlauf** nach Tagen und Nährwert-Übersicht (7 Tage, 28 Tage, gesamt) als Durchschnitt pro Tag.
 - Offline nutzbar, installierbar auf dem Startbildschirm.
 
 Als Nächstes: Auswertung (Top-Produkte, Wochenansicht, Alkohol getrennt), Export/Import mit Backup-Erinnerung.
 
-## Woher die Vitamine kommen
+## Woher die Nährwerte kommen
 
-Auf Packungen stehen meist nur kcal, Fett, Kohlenhydrate, Zucker, Eiweiß und Salz. Beim Metzger oder
-Bäcker gibt es gar nichts. Deshalb gibt es **Referenz-Lebensmittel** mit vollständigen Nährwerten:
+Grundlage ist der **Bundeslebensmittelschlüssel (BLS) 4.0** des Max Rubner-Instituts, die nationale
+deutsche Nährstoffdatenbank: 7.140 Lebensmittel und Gerichte mit deutschen Werten.
 
-- **Ohne Barcode** („Schweinekotelett mit Knochen, 500 g“): alle Werte kommen aus der Referenz.
-- **Verpackte Produkte** (z. B. Salami): Die Werte von der Packung haben Vorrang, die fehlenden
-  Vitamine und Mineralstoffe kommen aus der verknüpften Referenz („Salami“). Bei Produkten aus
-  Open Food Facts wird die Referenz über die Kategorie vorgeschlagen, sonst über den Namen.
-  Sie lässt sich im Produktformular jederzeit ändern oder entfernen.
-- Jeder Wert lässt sich im Produktformular unter „Alle weiteren Werte“ auch selbst eintragen.
+- **Ohne Barcode** („Schwein Kotelett roh, 500 g“): alle Werte kommen aus dem BLS.
+- **Verpackte Produkte** (z. B. Salami): Die Werte von der Packung haben Vorrang, fehlende Vitamine und
+  Mineralstoffe kommen aus einem verknüpften BLS-Eintrag („Salami“). Bei Produkten aus Open Food Facts
+  wird er über die Kategorie vorgeschlagen, bei selbst angelegten über den Namen. Er lässt sich im
+  Produktformular ändern oder entfernen; jeder Wert lässt sich auch selbst eintragen.
+- Der BLS enthält keinen Abfallanteil (die Werte gelten pro 100 g essbaren Anteil). Für rohe Ware mit
+  Schale oder Knochen setzt die App Startwerte (z. B. Banane 64 %, Kotelett 80 %, Ei 88 %), änderbar.
 
-Quelle: USDA National Nutrient Database for Standard Reference, Release 28 (US-Landwirtschaftsministerium,
-gemeinfrei). Es sind US-Werte; für Grundlebensmittel wie Fleisch, Obst, Gemüse und Käse passen sie gut.
-Anpassungen für Deutschland: Kohlenhydrate ohne Ballaststoffe (EU-Schreibweise), Folat ohne die in den USA
-übliche Anreicherung von Mehl, Milch ohne zugesetzte Vitamine. Bei Brot und Brötchen können Eisen und
-B-Vitamine etwas zu hoch sein (US-Mehl ist angereichert). Jod fehlt in der Datenbank.
+In der Nährwert-Übersicht zeigt „erfasst X %“, für welchen Anteil der kcal ein Wert bekannt ist.
 
-In der Nährwert-Übersicht zeigt „erfasst X %“, für welchen Anteil der kcal ein Wert bekannt ist
-(z. B. hat die Kantine nur kcal).
+**Quelle:** Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0. Karlsruhe.
+Lizenz [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.de), [blsdb.de](https://blsdb.de).
+Für die App umgerechnet (Auswahl von 40 Nährwerten, Einheiten angepasst) mit `tools/gen_bls.py`.
+
+## Kantine: angeben, was es gab, und daraus lernen
+
+- Schnell: „Kantine Mittag“ antippen, fertig (Startwert 700 kcal).
+- Genauer, wann man will: im selben Dialog Gerichte und Beilagen hinzufügen, z. B. „Wiener Schnitzel“
+  und „Pommes frites“ mit geschätzter Portionsgröße. Dann zählen deren echte Nährwerte.
+  Geht auch nachträglich: im Verlauf auf die Mahlzeit tippen.
+- Für Mahlzeiten ohne Angabe schätzt die App die Nährwerte aus den angegebenen Gerichten
+  (gleiche Verteilung pro kcal). Ab 3 Angaben lernt sie auch die kcal-Zahl (Durchschnitt),
+  solange die kcal nicht von Hand geändert wurden. Das wirkt auch rückwirkend.
+- Zuletzt gegessene Gerichte stehen als Knöpfe zum schnellen Antippen bereit.
 
 ## Auf GitHub Pages veröffentlichen
 
@@ -74,11 +84,10 @@ Keine Frameworks, kein Build-Schritt.
 | `index.html`, `css/app.css` | Oberfläche |
 | `js/app.js` | Ansichten, Scan-Ablauf, Formulare |
 | `js/db.js` | IndexedDB (Produkte, Buchungen, Meta) |
-| `js/calc.js` | Berechnung kcal/Nährwerte, Snapshot, Summen, Multipack-Erkennung |
+| `js/calc.js` | Berechnung kcal/Nährwerte, Snapshot, Summen, Kantinen-Schätzung, Multipack-Erkennung |
 | `js/nutrients.js` | Katalog aller Nährwerte (Namen, Einheiten, Open-Food-Facts-Felder) |
-| `js/foods.js` | 181 Referenz-Lebensmittel (erzeugt von `tools/gen_foods.py`) |
-| `js/refdb.js` | Suche in den Referenzen, USDA-Datenbank, Kategorie-Vorschläge |
-| `data/sr28.json` | komplette USDA-SR28-Datenbank (wird erst bei Bedarf geladen) |
+| `js/refdb.js` | Suche im BLS, Gerichte, Kategorie-Vorschläge |
+| `data/bls.json` | Bundeslebensmittelschlüssel 4.0, kompakt (erzeugt von `tools/gen_bls.py`) |
 | `js/off.js` | Open-Food-Facts-Abfrage |
 | `js/scanner.js` | Kamera und Scan-Schleife |
 | `vendor/zxing.min.js` | [@zxing/library](https://github.com/zxing-js/library) 0.21.3 (MIT), lokal eingebunden |

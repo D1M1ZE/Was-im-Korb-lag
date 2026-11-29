@@ -3,7 +3,8 @@ import * as scanner from './scanner.js';
 import * as refdb from './refdb.js';
 import { lookup } from './off.js';
 import {
-  TYPES, sign, makeEntry, profileFor, localDate, parseMultipack, totals, effectiveGrams, kcalFor,
+  sign, makeEntry, profileFor, localDate, parseMultipack, totals, effectiveGrams, kcalFor,
+  makeMeal, mealProfiles, learnedKcal, withEstimates, LEARN_MIN,
 } from './calc.js';
 import { NUTRIENTS, LABEL_KEYS, GROUPS, GROUP_LABELS, fmtAmount } from './nutrients.js';
 
@@ -234,10 +235,6 @@ async function bookLoose(product, grams, edible) {
   return saveEntry(makeEntry({ type: 'loose', product, per100, refName, grams, edible }));
 }
 
-async function bookMeal(product, kcal) {
-  return saveEntry(makeEntry({ type: 'meal', product, kcal }));
-}
-
 // Weggeworfen: Werte des letzten Kaufs verwenden (so wie gekauft), sonst aktuelle.
 async function lastPurchase(productId) {
   const entries = (await db.allEntries())
@@ -329,24 +326,22 @@ function showRef(ref) {
 }
 
 // Vorschlag für die Referenz: bei Produkten aus Open Food Facts über deren
-// Kategorien, sonst über den Namen (Referenzname als ganzes Wort im Produktnamen).
-function suggestRef(name, categories) {
+// Kategorien, bei selbst eingetippten Produkten über den Namen (bester Treffer).
+async function suggestRef(name, categories) {
   if (categories && categories.length) return refdb.refForCategories(categories);
-  if (!name) return null;
-  const n = ' ' + name.toLowerCase().replace(/[^a-zäöüß0-9]+/g, ' ') + ' ';
-  let best = null;
-  for (const f of refdb.FOODS) {
-    const key = f.name.split(/[ ,(/]/)[0].toLowerCase();
-    if (key.length < 4) continue;
-    if (n.includes(' ' + key + ' ') && (!best || key.length > best.key.length)) best = { key, f };
-  }
-  return best ? refdb.getRefSync(best.f.id) : null;
+  if (!name || name.trim().length < 3) return null;
+  const hits = await refdb.search(name, { mode: 'all', limit: 1 });
+  return hits[0] || null;
 }
 
-function updateSuggestion() {
+let suggestSeq = 0;
+async function updateSuggestion() {
   const box = $('#pf-ref-suggest');
   if (formRef || !formProduct || formProduct.kind === 'meal') { box.hidden = true; return; }
-  const s = suggestRef(form.elements.name.value, formProduct.categories);
+  const seq = ++suggestSeq;
+  let s = null;
+  try { s = await suggestRef(form.elements.name.value, formProduct.categories); } catch (_) { /* offline */ }
+  if (seq !== suggestSeq || formRef) return; // veraltet
   box.hidden = !s;
   if (s) {
     const btn = $('#pf-ref-suggest-btn');
@@ -355,7 +350,11 @@ function updateSuggestion() {
   }
 }
 
-form.elements.name.addEventListener('input', updateSuggestion);
+let suggestTimer = null;
+form.elements.name.addEventListener('input', () => {
+  clearTimeout(suggestTimer);
+  suggestTimer = setTimeout(updateSuggestion, 250);
+});
 
 async function openProductForm(product, mode, note, onSaved) {
   formProduct = { ...product, per100: { ...(product.per100 || {}) } };
@@ -416,7 +415,9 @@ async function openProductForm(product, mode, note, onSaved) {
   let ref = null;
   try { ref = await refdb.getRef(formProduct.refId); } catch (_) { /* offline */ }
   // Neues Produkt aus Open Food Facts: passende Referenz über die Kategorie vorbelegen
-  if (!ref && mode === 'new' && formProduct.categories) ref = refdb.refForCategories(formProduct.categories);
+  if (!ref && mode === 'new' && formProduct.categories) {
+    try { ref = await refdb.refForCategories(formProduct.categories); } catch (_) { /* offline */ }
+  }
   showRef(ref);
   updateSuggestion();
 
@@ -511,7 +512,8 @@ $('#pf-delete').addEventListener('click', async () => {
 });
 
 $('#pf-ref-pick').addEventListener('click', async () => {
-  const ref = await pickRef(form.elements.name.value);
+  const ref = await pickRef(formProduct && formProduct.kind === 'barcode' ? '' : form.elements.name.value,
+    formProduct && formProduct.kind === 'loose' ? 'shop' : 'all');
   if (ref) { showRef(ref); updateSuggestion(); }
 });
 
@@ -523,13 +525,15 @@ dlg.addEventListener('cancel', () => { formProduct = null; lastCodeAt = Date.now
 
 const refDlg = $('#ref-dialog');
 let refResolve = null;
+let refMode = 'all';
 
-function pickRef(initialQuery = '') {
+// Öffnet die Suche im BLS. mode: 'shop' | 'dish' | 'all'
+function pickRef(initialQuery = '', mode = 'all') {
   return new Promise((resolve) => {
     refResolve = resolve;
+    refMode = mode;
     const s = $('#ref-search');
-    const sug = suggestRef(initialQuery, formProduct && formProduct.categories);
-    s.value = sug ? sug.name.split(/[ ,(]/)[0] : '';
+    s.value = initialQuery;
     renderRefList();
     refDlg.showModal();
     setTimeout(() => s.focus(), 50);
@@ -543,37 +547,33 @@ function closeRef(result) {
   if (r) r(result);
 }
 
-function renderRefList(usda) {
+let refSeq = 0;
+async function renderRefList() {
   const ul = $('#ref-list');
   const q = $('#ref-search').value.trim();
+  const seq = ++refSeq;
+  let items = [];
+  try { items = q ? await refdb.search(q, { mode: refMode }) : []; }
+  catch (_) { ul.replaceChildren(emptyLi('Nährwertdatenbank nicht verfügbar (offline?).')); return; }
+  if (seq !== refSeq) return;
   ul.replaceChildren();
-  const items = usda || refdb.search(q);
-  $('#ref-usda').hidden = !q || !!usda;
-  if (!items.length) {
-    ul.appendChild(emptyLi(usda ? 'Nichts gefunden. Englische Begriffe probieren (z. B. pork, cheese).' : 'Nichts in der deutschen Liste. Unten in der USDA-Datenbank suchen.'));
-    return;
-  }
-  for (const r of items) {
-    const kcal = r.values ? r.values.kcal : r.kcal;
-    ul.appendChild(li({
-      name: r.name,
-      sub: `${r.group} · ${fmt(kcal || 0)} kcal/100 g · ${fmt(r.edible * 100)} % essbar`,
-      onClick: async () => {
-        try { closeRef(await refdb.getRef(r.id)); } catch (e) { toast('Datenbank nicht verfügbar (offline?)'); }
-      },
-    }));
-  }
+  if (!q) { ul.appendChild(emptyLi(refMode === 'dish' ? 'Gericht oder Beilage eintippen, z. B. Schnitzel, Pommes, Salat.' : 'Lebensmittel eintippen.')); return; }
+  if (!items.length) { ul.appendChild(emptyLi('Nichts gefunden.')); return; }
+  for (const r of items) ul.appendChild(refLi(r, () => closeRef(r)));
+}
+
+function refLi(r, onClick, extra) {
+  return li({
+    name: r.name,
+    sub: `${r.group} · ${fmt(r.values.kcal || 0)} kcal/100 g` + (r.edible < 1 ? ` · ${fmt(r.edible * 100)} % essbar` : ''),
+    onClick,
+    ...extra,
+  });
 }
 
 $('#ref-search').addEventListener('input', () => renderRefList());
 $('#ref-cancel').addEventListener('click', () => closeRef(null));
 refDlg.addEventListener('cancel', () => closeRef(null));
-$('#ref-usda').addEventListener('click', async () => {
-  $('#ref-usda').textContent = 'Lädt …';
-  try { renderRefList(await refdb.searchFull($('#ref-search').value)); }
-  catch (_) { toast('USDA-Datenbank nicht ladbar (offline?)'); }
-  $('#ref-usda').textContent = 'In USDA-Datenbank suchen (englisch)';
-});
 
 // ================================================================ Mengen-Dialog
 
@@ -625,21 +625,21 @@ function looseIdFor(refId) {
 }
 
 async function chooseLoose(item) {
-  // item: eigenes Produkt (kind loose) oder Referenz ({id: 'ref:…', values, …})
+  // item: eigenes Produkt (kind loose) oder Referenz aus dem BLS
   let product = item.kind === 'loose' ? item : await db.getProduct(looseIdFor(item.id));
   const isNew = !product;
   if (isNew) {
     product = {
       id: looseIdFor(item.id), kind: 'loose', name: item.name, refId: item.id,
-      edible: item.edible, per100: {}, isAlcohol: !!item.alcoholVol, alcoholVol: item.alcoholVol || null,
-      source: 'ref', ignored: false,
+      edible: item.edible, per100: {}, isAlcohol: (item.values.alcohol || 0) > 0.5, alcoholVol: null,
+      source: 'bls', ignored: false,
     };
   }
   const { per100 } = await profileOf(product);
   const lastUse = await lastPurchase(product.id);
   askAmount({
     title: product.name,
-    info: (item.note ? item.note + '. ' : '') + `${fmt(per100.kcal || 0)} kcal pro 100 g essbarem Anteil. Gewicht wie gekauft eingeben.`,
+    info: `${fmt(per100.kcal || 0)} kcal pro 100 g essbarem Anteil. Gewicht wie gekauft eingeben.`,
     valueLabel: 'Gramm (wie gekauft)',
     value: lastUse ? lastUse.grams : '',
     edible: product.edible,
@@ -656,15 +656,23 @@ async function chooseLoose(item) {
   });
 }
 
-async function renderLoose(usdaResults) {
+let looseSeq = 0;
+async function renderLoose() {
   const ul = $('#loose-list');
   const q = $('#loose-search').value.trim();
   const qn = q.toLowerCase();
+  const seq = ++looseSeq;
   const own = (await db.allProducts())
     .filter((p) => p.kind === 'loose' && (!qn || p.name.toLowerCase().includes(qn)))
     .sort((a, b) => a.name.localeCompare(b.name, 'de'));
   const ownRefIds = new Set(own.map((p) => p.refId));
-  const refs = refdb.search(q).filter((r) => !ownRefIds.has(r.id));
+  let refs = [];
+  let offline = false;
+  if (q) {
+    try { refs = (await refdb.search(q, { mode: 'shop' })).filter((r) => !ownRefIds.has(r.id)); }
+    catch (_) { offline = true; }
+  }
+  if (seq !== looseSeq) return;
   ul.replaceChildren();
 
   if (own.length) {
@@ -679,48 +687,15 @@ async function renderLoose(usdaResults) {
     }
   }
   if (refs.length) {
-    if (own.length) ul.appendChild(headLi('Alle Lebensmittel'));
-    const shown = q ? refs : refs.slice(0, 400);
-    for (const r of shown) {
-      ul.appendChild(li({
-        name: r.name,
-        sub: `${r.group} · ${fmt(r.values.kcal || 0)} kcal/100 g` + (r.edible < 1 ? ` · ${fmt(r.edible * 100)} % essbar` : ''),
-        onClick: () => chooseLoose(r),
-      }));
-    }
+    ul.appendChild(headLi('Bundeslebensmittelschlüssel'));
+    for (const r of refs) ul.appendChild(refLi(r, () => chooseLoose(r)));
   }
-  if (!own.length && !refs.length) ul.appendChild(emptyLi('Nichts gefunden.'));
-  $('#loose-usda').hidden = !q;
-
-  const ul2 = $('#usda-list');
-  ul2.replaceChildren();
-  if (usdaResults) {
-    ul2.appendChild(headLi('USDA-Datenbank (englisch)'));
-    if (!usdaResults.length) ul2.appendChild(emptyLi('Nichts gefunden. Englische Begriffe probieren (z. B. pork, cheese).'));
-    for (const r of usdaResults) {
-      ul2.appendChild(li({
-        name: r.name,
-        sub: `${fmt(r.kcal || 0)} kcal/100 g · ${fmt(r.edible * 100)} % essbar`,
-        onClick: async () => {
-          const ref = await refdb.getRef(r.id);
-          // Eigenen Namen vergeben (deutsch)
-          const name = prompt('Name für deine Liste:', $('#loose-search').value || ref.name);
-          if (!name) return;
-          chooseLoose({ ...ref, name });
-        },
-      }));
-    }
-  }
+  if (offline) ul.appendChild(emptyLi('Nährwertdatenbank nicht verfügbar (offline?).'));
+  else if (!q && !own.length) ul.appendChild(emptyLi('Lebensmittel eintippen, z. B. Banane, Kotelett, Brötchen.'));
+  else if (q && !own.length && !refs.length) ul.appendChild(emptyLi('Nichts gefunden.'));
 }
 
 $('#loose-search').addEventListener('input', () => renderLoose());
-$('#loose-usda').addEventListener('click', async () => {
-  const btn = $('#loose-usda');
-  btn.textContent = 'Lädt …';
-  try { await renderLoose(await refdb.searchFull($('#loose-search').value)); }
-  catch (_) { toast('USDA-Datenbank nicht ladbar (offline?)'); }
-  btn.textContent = 'In USDA-Datenbank suchen (englisch)';
-});
 $('#loose-new').addEventListener('click', () => {
   openProductForm({
     id: 'loose:own:' + Date.now().toString(36), kind: 'loose', name: $('#loose-search').value.trim(),
@@ -744,42 +719,197 @@ async function seedMeals() {
   await db.setMeta('mealsSeeded', true);
 }
 
-function askMealKcal(product, entry) {
-  askAmount({
-    title: product.name || entry.snap.name,
-    info: entry ? 'Geschätzte kcal nachträglich ändern.' : 'Geschätzte kcal, bei Bedarf anpassen.',
-    valueLabel: 'kcal',
-    value: entry ? entry.kcal : product.portionKcal,
-    edible: null,
-    okLabel: entry ? 'Speichern' : 'Buchen',
-    ok: async (kcal) => {
-      if (entry) {
-        entry.kcal = Math.round(kcal * 10) / 10;
-        entry.n = { kcal: entry.kcal };
-        await db.putEntry(entry);
-        toast('Geändert');
-        refresh();
-      } else {
-        await bookMeal(product, kcal);
-      }
-    },
-  });
+const mlDlg = $('#meal-dialog');
+const mlForm = $('#meal-form');
+let ml = null; // { product, entry, components: [{refId, name, grams, per100, isDish}], defaultKcal, kcalTouched }
+
+// Geschätzte Portion in Gramm. Zuletzt verwendete Menge hat Vorrang.
+const lastGrams = new Map();
+function defaultGrams(ref) {
+  if (lastGrams.has(ref.id)) return lastGrams.get(ref.id);
+  const n = ref.name.toLowerCase();
+  const head = n.split(/[\s,(]/)[0]; // Hauptwort, z. B. "currywurst" in "Currywurst mit Curryketchup"
+  if (/sauce|soße|dressing|dip$|marinade|ketchup|mayonnaise|remoulade|senf/.test(head)) return 80;
+  if (/salat$/.test(head) && !/kartoffelsalat|nudelsalat/.test(head)) return 120;
+  if (/suppe|eintopf/.test(head)) return 350;
+  if (ref.isDish && / mit /.test(n)) return 300;
+  return 180;
 }
+
+// Öffnet den Dialog für eine neue Mahlzeit (entry = null) oder zum Bearbeiten.
+async function openMeal(product, entry = null) {
+  const all = await db.allEntries();
+  const profiles = mealProfiles(all);
+  const lk = learnedKcal(profiles, product.id);
+  const own = profiles.by.get(product.id);
+  ml = {
+    product, entry, components: [], kcalTouched: false,
+    defaultKcal: lk != null ? lk : (product.portionKcal || 700),
+  };
+  if (entry && entry.components) {
+    for (const c of entry.components) {
+      const ref = await refdb.getRef(c.refId).catch(() => null);
+      ml.components.push({ refId: c.refId, name: c.name, grams: c.grams, per100: ref ? ref.values : null, n: c.n });
+    }
+  }
+  $('#ml-title').textContent = product.name;
+  $('#ml-date').textContent = entry
+    ? 'Gebucht am ' + new Date(entry.ts).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })
+    : 'Heute';
+  mlForm.elements.kcal.value = entry && !entry.components ? entry.kcal : ml.defaultKcal;
+  ml.kcalTouched = !!(entry && !entry.components && !entry.auto);
+  $('#ml-learn').textContent = lk != null
+    ? `Durchschnitt deiner ${own.count} angegebenen Mahlzeiten hier. Ohne Angabe werden die Nährwerte daraus geschätzt.`
+    : own
+      ? `Noch ${LEARN_MIN - own.count} Mahlzeit(en) mit Angabe, dann lernt die App auch die kcal. Nährwerte werden schon aus ${own.count} Angabe(n) geschätzt.`
+      : 'Wenn du öfter angibst, was es gab, schätzt die App daraus die Nährwerte für die Tage ohne Angabe.';
+  $('#ml-ok').textContent = entry ? 'Speichern' : 'Buchen';
+  renderMealRecent(all, product.id);
+  renderMealComponents();
+  mlDlg.showModal();
+}
+
+function renderMealRecent(all, productId) {
+  for (const e of all.filter((x) => x.components).sort((a, b) => a.ts.localeCompare(b.ts))) {
+    for (const c of e.components) lastGrams.set(c.refId, c.grams);
+  }
+  const seen = new Set();
+  const recent = [];
+  const meals = all.filter((e) => e.type === 'meal' && e.components).sort((a, b) => b.ts.localeCompare(a.ts));
+  // erst dieser Favorit, dann alle anderen
+  for (const e of [...meals.filter((m) => m.productId === productId), ...meals]) {
+    for (const c of e.components) {
+      if (seen.has(c.refId)) continue;
+      seen.add(c.refId);
+      recent.push(c);
+    }
+  }
+  const box = $('#ml-recent');
+  box.replaceChildren();
+  for (const c of recent.slice(0, 10)) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = c.name.length > 40 ? c.name.slice(0, 38) + '…' : c.name;
+    b.title = `${c.name} (${fmt(c.grams)} g)`;
+    b.onclick = async () => {
+      const ref = await refdb.getRef(c.refId).catch(() => null);
+      if (!ref) { toast('Nährwertdatenbank nicht verfügbar'); return; }
+      ml.components.push({ refId: ref.id, name: ref.name, grams: c.grams, per100: ref.values });
+      renderMealComponents();
+    };
+    box.appendChild(b);
+  }
+  $('#ml-recent-box').hidden = !recent.length;
+}
+
+function compKcal(c) {
+  if (c.per100) return kcalFor(Number(c.grams) || 0, 1, c.per100.kcal || 0);
+  return c.n ? c.n.kcal || 0 : 0;
+}
+
+function renderMealComponents() {
+  const ul = $('#ml-components');
+  ul.replaceChildren();
+  ml.components.forEach((c, i) => {
+    const el = document.createElement('li');
+    const main = document.createElement('div');
+    main.className = 'main';
+    main.innerHTML = '<div class="name"></div><div class="sub"></div>';
+    main.children[0].textContent = c.name;
+    main.children[1].textContent = `${fmt(compKcal(c))} kcal`;
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.inputMode = 'decimal';
+    input.min = '0';
+    input.value = c.grams;
+    input.setAttribute('aria-label', 'Gramm');
+    input.oninput = () => { c.grams = Number(input.value) || 0; main.children[1].textContent = `${fmt(compKcal(c))} kcal`; updateMealTotal(); };
+    const unit = document.createElement('span');
+    unit.className = 'unit';
+    unit.textContent = 'g';
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'link';
+    del.textContent = '✕';
+    del.setAttribute('aria-label', 'Entfernen');
+    del.onclick = () => { ml.components.splice(i, 1); renderMealComponents(); };
+    el.append(main, input, unit, del);
+    ul.appendChild(el);
+  });
+  $('#ml-kcal-box').hidden = ml.components.length > 0;
+  updateMealTotal();
+}
+
+function updateMealTotal() {
+  if (!ml.components.length) { $('#ml-total').textContent = ''; return; }
+  const total = ml.components.reduce((s, c) => s + compKcal(c), 0);
+  const grams = ml.components.reduce((s, c) => s + (Number(c.grams) || 0), 0);
+  $('#ml-total').textContent = `Zusammen ≈ ${fmt(total)} kcal (${fmt(grams)} g). Portionsgrößen sind Schätzungen.`;
+}
+
+$('#ml-add').addEventListener('click', async () => {
+  const ref = await pickRef('', 'dish');
+  if (!ref) return;
+  ml.components.push({ refId: ref.id, name: ref.name, grams: defaultGrams(ref), per100: ref.values });
+  renderMealComponents();
+});
+
+mlForm.elements.kcal.addEventListener('input', () => { ml.kcalTouched = true; });
+
+mlForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const comps = ml.components.filter((c) => Number(c.grams) > 0);
+  if (comps.some((c) => !c.per100)) { toast('Nährwertdatenbank nicht verfügbar (offline?)'); return; }
+  const kcal = Number(mlForm.elements.kcal.value);
+  if (!comps.length && !(kcal > 0)) { mlForm.elements.kcal.reportValidity(); return; }
+  const meal = makeMeal({
+    product: ml.product, kcal, components: comps, auto: !ml.kcalTouched,
+    now: ml.entry ? new Date(ml.entry.ts) : new Date(),
+  });
+  const { entry } = ml;
+  mlDlg.close();
+  ml = null;
+  if (entry) {
+    meal.id = entry.id;
+    meal.ts = entry.ts;
+    meal.date = entry.date;
+    await db.putEntry(meal);
+    toast('Gespeichert');
+    refresh();
+  } else {
+    await saveEntry(meal);
+  }
+});
+
+$('#ml-cancel').addEventListener('click', () => { mlDlg.close(); ml = null; });
+mlDlg.addEventListener('cancel', () => { ml = null; });
 
 async function renderMeals() {
   const ul = $('#meal-list');
+  const all = await db.allEntries();
+  const profiles = mealProfiles(all);
   const meals = (await db.allProducts()).filter((p) => p.kind === 'meal')
     .sort((a, b) => a.name.localeCompare(b.name, 'de'));
   ul.replaceChildren();
   if (!meals.length) ul.appendChild(emptyLi('Noch keine Favoriten.'));
   for (const m of meals) {
+    const lk = learnedKcal(profiles, m.id);
+    const own = profiles.by.get(m.id);
     ul.appendChild(li({
       name: m.name,
-      right: `${fmt(m.portionKcal || 0)} kcal`,
-      onClick: () => askMealKcal(m),
+      sub: own ? `${own.count}× mit Gericht angegeben` + (lk != null ? ' · kcal gelernt' : '') : null,
+      right: `${fmt(lk != null ? lk : m.portionKcal || 0)} kcal`,
+      onClick: () => openMeal(m),
       onEdit: () => openProductForm(m, 'edit', null, () => renderMeals()),
     }));
   }
+}
+
+async function openMealForEntry(e) {
+  const orig = (await db.allEntries()).find((x) => x.id === e.id) || e;
+  const product = (await db.getProduct(orig.productId))
+    || { id: orig.productId, kind: 'meal', name: orig.snap.name, portionKcal: orig.kcal, per100: {} };
+  openMeal(product, orig);
 }
 
 $('#meal-new').addEventListener('click', () => {
@@ -907,6 +1037,11 @@ function entrySub(e, withDate) {
   const parts = [];
   if (withDate) parts.push(d.toLocaleDateString('de-DE'));
   parts.push(d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }));
+  if (e.type === 'meal') {
+    if (e.components && e.components.length) parts.push(e.components.map((c) => c.name.split(/[,(]/)[0].trim()).join(', '));
+    else if (e.estimated) parts.push(`geschätzt aus ${e.estFrom} Angabe(n)`);
+    else parts.push('ohne Angabe');
+  }
   if (e.grams != null) parts.push(`${fmt(e.grams)} g`);
   if (e.snap.edible < 1 && e.type !== 'meal') parts.push(`${fmt(e.snap.edible * 100)} % essbar`);
   return parts.join(' · ');
@@ -920,9 +1055,9 @@ function entryLi(e, withDate) {
     sub: entrySub(e, withDate),
     badge,
     badgeClass,
-    right: `${e.type === 'waste' ? '−' : ''}${fmt(e.kcal)} kcal`,
+    right: `${e.type === 'waste' ? '−' : ''}${e.estimated ? '≈ ' : ''}${fmt(e.kcal)} kcal`,
     rightClass: e.type === 'waste' ? 'neg' : '',
-    onClick: e.type === 'meal' ? () => askMealKcal({}, e) : null,
+    onClick: e.type === 'meal' ? () => openMealForEntry(e) : null,
     onDelete: () => deleteEntryAsk(e),
   });
 }
@@ -948,7 +1083,7 @@ function renderRecent(entries) {
 
 async function renderHistory() {
   const box = $('#history');
-  const entries = (await db.allEntries()).sort((a, b) => b.ts.localeCompare(a.ts));
+  const entries = withEstimates(await db.allEntries()).sort((a, b) => b.ts.localeCompare(a.ts));
   box.replaceChildren();
   if (!entries.length) {
     box.innerHTML = '<p class="empty">Noch keine Buchungen.</p>';
@@ -993,7 +1128,7 @@ async function renderProducts() {
     if (p.ignored) { sub = 'wird ignoriert'; badge = 'ignoriert'; }
     else if (p.kind === 'meal') { sub = `auswärts · ${fmt(p.portionKcal || 0)} kcal`; badge = 'auswärts'; }
     else {
-      const ref = p.refId && p.refId.startsWith('ref:') ? refdb.getRefSync(p.refId) : null;
+      const ref = refdb.getRefSync(p.refId);
       const kcal = p.per100.kcal != null ? p.per100.kcal : (ref ? ref.values.kcal : null);
       sub = [
         p.kind === 'barcode' ? `${fmt(p.grams || 0)} g` : 'ohne Barcode',
@@ -1019,7 +1154,7 @@ $('#product-search').addEventListener('input', renderProducts);
 const nutrDlg = $('#nutr-dialog');
 
 async function showNutrients(days) {
-  const all = await db.allEntries();
+  const all = withEstimates(await db.allEntries());
   if (!all.length) { toast('Noch keine Buchungen.'); return; }
   const today = localDate();
   const first = all.map((e) => e.date).sort()[0];
@@ -1036,7 +1171,10 @@ async function showNutrients(days) {
   $('#nutr-title').textContent = days > 0 ? `Letzte ${days} Tage` : 'Gesamt';
   $('#nutr-info').textContent =
     `Durchschnitt pro Tag über ${nDays} ${nDays === 1 ? 'Tag' : 'Tage'} (${new Date(from + 'T12:00:00').toLocaleDateString('de-DE')} bis heute). ` +
-    'Gekauft minus weggeworfen, plus auswärts. „Erfasst“ = Anteil der kcal, für die der Wert bekannt ist.';
+    'Gekauft minus weggeworfen, plus auswärts. „Erfasst“ = Anteil der kcal, für die der Wert bekannt ist.' +
+    (entries.some((e) => e.estimated)
+      ? ` ${entries.filter((e) => e.estimated).length} Mahlzeit(en) auswärts ohne Angabe sind aus deinen angegebenen Gerichten geschätzt.`
+      : '');
 
   const body = $('#nutr-body');
   body.replaceChildren();
@@ -1073,7 +1211,7 @@ $('#nutr-close').addEventListener('click', () => nutrDlg.close());
 // ================================================================ Allgemein
 
 async function refresh() {
-  const entries = (await db.allEntries()).sort((a, b) => a.ts.localeCompare(b.ts));
+  const entries = withEstimates(await db.allEntries()).sort((a, b) => a.ts.localeCompare(b.ts));
   const today = localDate();
   const sum = entries.filter((e) => e.date === today).reduce((s, e) => s + sign(e) * e.kcal, 0);
   $('#today-sum').textContent = sum ? `heute ${fmt(sum)} kcal` : '';
@@ -1088,7 +1226,9 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 }
 db.requestPersistence();
 seedMeals().then(refresh);
+// Nährwertdatenbank im Hintergrund laden (danach zeigt die Produktliste kcal aus Referenzen)
+refdb.load().then(() => { if (currentView === 'products') renderProducts(); }).catch((e) => console.warn(e));
 if (sessionStorage.getItem('cam')) startCamera();
 
 // Für Tests/Debugging
-window.__korb = { handleCode, db, refdb, effectiveGrams };
+window.__korb = { handleCode, db, refdb, effectiveGrams, withEstimates };

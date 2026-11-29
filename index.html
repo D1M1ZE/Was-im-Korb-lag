@@ -46,18 +46,17 @@
       </div>
 
       <div id="seg-loose" class="seg active">
-        <input id="loose-search" type="search" placeholder="z. B. Banane, Hähnchen, Brötchen"
+        <input id="loose-search" type="search" placeholder="z. B. Banane, Kotelett, Brötchen"
                aria-label="Lebensmittel suchen" autocomplete="off">
         <ul id="loose-list" class="list"></ul>
         <div class="row-buttons">
-          <button id="loose-usda" class="secondary" hidden>In USDA-Datenbank suchen (englisch)</button>
           <button id="loose-new" class="secondary">Eigenes anlegen</button>
         </div>
-        <ul id="usda-list" class="list"></ul>
       </div>
 
       <div id="seg-meal" class="seg">
-        <p class="small">Kantine, Restaurant, Lieferdienst: zählt zusätzlich zum Einkauf.</p>
+        <p class="small">Kantine, Restaurant, Lieferdienst: zählt zusätzlich zum Einkauf.
+          Optional angeben, was es gab. Daraus lernt die App für die Tage ohne Angabe.</p>
         <ul id="meal-list" class="list"></ul>
         <div class="row-buttons"><button id="meal-new" class="secondary">Neuer Favorit</button></div>
       </div>
@@ -192,8 +191,37 @@
       <input id="ref-search" type="search" placeholder="Suchen" aria-label="Referenz suchen" autocomplete="off">
       <ul id="ref-list" class="list scroll"></ul>
       <div class="row-buttons">
-        <button type="button" id="ref-usda" class="secondary" hidden>In USDA-Datenbank suchen (englisch)</button>
         <button type="button" id="ref-cancel" class="secondary">Abbrechen</button>
+      </div>
+      <p class="small source">Nährwerte: Max Rubner-Institut, Bundeslebensmittelschlüssel (BLS) 4.0, CC BY 4.0</p>
+    </form>
+  </dialog>
+
+  <!-- Auswärts essen: Mahlzeit buchen / bearbeiten -->
+  <dialog id="meal-dialog">
+    <form id="meal-form" method="dialog" novalidate>
+      <h2 id="ml-title"></h2>
+      <p id="ml-date" class="small"></p>
+
+      <h3 class="sub-head">Was gab es? <span class="small">(optional)</span></h3>
+      <ul id="ml-components" class="list compact"></ul>
+      <div class="row-buttons left">
+        <button type="button" id="ml-add" class="secondary small-btn">+ Gericht / Beilage</button>
+      </div>
+      <div id="ml-recent-box" hidden>
+        <p class="small">Zuletzt gegessen:</p>
+        <div id="ml-recent" class="chips"></div>
+      </div>
+
+      <div id="ml-kcal-box">
+        <label>Geschätzte kcal<input name="kcal" type="number" inputmode="decimal" step="any" min="0"></label>
+        <p id="ml-learn" class="small"></p>
+      </div>
+      <p id="ml-total" class="preview"></p>
+
+      <div class="actions">
+        <button type="button" id="ml-cancel" class="secondary">Abbrechen</button>
+        <button type="submit" id="ml-ok">Buchen</button>
       </div>
     </form>
   </dialog>
@@ -203,6 +231,7 @@
     <h2 id="nutr-title"></h2>
     <p id="nutr-info" class="small"></p>
     <div id="nutr-body"></div>
+    <p class="small source">Nährwerte: Max Rubner-Institut, Bundeslebensmittelschlüssel (BLS) 4.0, CC BY 4.0; Packungsangaben; Open Food Facts</p>
     <div class="actions"><button type="button" id="nutr-close">Schließen</button></div>
   </dialog>
 
