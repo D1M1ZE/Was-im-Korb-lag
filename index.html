@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#2f6f4f">
+  <meta name="description" content="Einkauf scannen statt Mahlzeiten zählen.">
+  <title>Was im Korb lag</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>Was im Korb lag</h1>
+    <span id="today-sum" class="today"></span>
+  </header>
+
+  <main>
+    <!-- Scannen -->
+    <section id="view-scan" class="view active">
+      <div class="camera">
+        <video id="video" playsinline muted></video>
+        <div class="aim"></div>
+        <button id="cam-toggle" class="cam-btn">Kamera starten</button>
+      </div>
+      <p id="cam-msg" class="hint"></p>
+
+      <form id="manual-form" class="row">
+        <input id="manual-code" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
+               placeholder="Barcode eintippen" aria-label="Barcode eintippen">
+        <button type="submit">Buchen</button>
+      </form>
+
+      <h2>Zuletzt gebucht</h2>
+      <ul id="recent" class="list"></ul>
+    </section>
+
+    <!-- Verlauf -->
+    <section id="view-history" class="view">
+      <div id="history"></div>
+    </section>
+
+    <!-- Produkte -->
+    <section id="view-products" class="view">
+      <input id="product-search" type="search" placeholder="Produkt suchen" aria-label="Produkt suchen">
+      <ul id="products" class="list"></ul>
+    </section>
+  </main>
+
+  <nav class="tabs">
+    <button data-view="scan" class="active">Scannen</button>
+    <button data-view="history">Verlauf</button>
+    <button data-view="products">Produkte</button>
+  </nav>
+
+  <!-- Produktformular (Neu / Kontrolle / Bearbeiten) -->
+  <dialog id="product-dialog">
+    <form id="product-form" method="dialog">
+      <h2 id="pf-title">Produkt</h2>
+      <p id="pf-note" class="note"></p>
+
+      <div id="pf-multipack" class="multipack" hidden>
+        <p><strong>Mehrere Einheiten?</strong> Gilt ein Scan für die ganze Packung oder ein Stück?</p>
+        <label><input type="radio" name="mp" value="pack" checked> <span id="mp-pack"></span></label>
+        <label><input type="radio" name="mp" value="unit"> <span id="mp-unit"></span></label>
+      </div>
+
+      <label>Name*<input name="name" required autocomplete="off"></label>
+      <label>Marke<input name="brand" autocomplete="off"></label>
+      <div class="grid2">
+        <label>Packung (g / ml)*<input name="grams" type="number" inputmode="decimal" step="any" min="0" required></label>
+        <label>Abtropfgewicht (g)<input name="drainedGrams" type="number" inputmode="decimal" step="any" min="0" placeholder="nur Dosen/Gläser"></label>
+        <label>kcal pro 100 g*<input name="kcal100" type="number" inputmode="decimal" step="any" min="0" required></label>
+        <label>Essbarer Anteil (%)<input name="ediblePct" type="number" inputmode="decimal" step="any" min="1" max="100"></label>
+      </div>
+
+      <details id="pf-nutrients">
+        <summary>Nährwerte pro 100 g</summary>
+        <div class="grid2" id="pf-nutrient-fields"></div>
+      </details>
+
+      <label class="check"><input type="checkbox" name="isAlcohol"> Alkoholisches Getränk</label>
+      <label class="check"><input type="checkbox" name="ignored"> Ignorieren (kein Lebensmittel / ~0 kcal)</label>
+
+      <p class="small">Änderungen gelten nur für neue Buchungen. <span id="pf-barcode"></span></p>
+
+      <div class="actions">
+        <button type="button" id="pf-cancel" class="secondary">Abbrechen</button>
+        <button type="button" id="pf-ignore" class="secondary">Ignorieren</button>
+        <button type="button" id="pf-delete" class="danger">Löschen</button>
+        <button type="submit" id="pf-save">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden>
+    <span id="toast-text"></span>
+    <button id="toast-action" type="button"></button>
+  </div>
+
+  <script src="vendor/zxing.min.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
