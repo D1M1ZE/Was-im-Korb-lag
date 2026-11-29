@@ -91,6 +91,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
 
   // 5) Verlauf: geschätzte Mahlzeit, nachträglich Gericht angeben
   await page.click('[data-view=history]');
+  await page.click('[data-hseg=days]');
   await page.waitForTimeout(300);
   const estRow = page.locator('#history li:has-text("geschätzt aus 3")');
   ok((await estRow.count()) === 1, 'Verlauf zeigt „geschätzt aus 3 Angabe(n)“');
@@ -102,8 +103,12 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   await page.waitForTimeout(300);
   ok((await page.locator('#history li:has-text("geschätzt")').count()) === 0, 'nachträglich Gericht angegeben → keine Schätzung mehr');
 
-  // 6) Nährwerte
-  await page.click('[data-nutr="7"]');
+  // 6) Auswertung (Standard 28 Tage) und Nährwerte
+  await page.click('[data-hseg=stats]');
+  await page.waitForSelector('#stats .tile');
+  const st = await page.textContent('#stats');
+  ok(st.includes('Ø pro Tag') && st.includes('Top-Produkte') && st.includes('Hinweis: Du erfasst erst seit'), 'Auswertung mit Kennzahlen, Top-Produkten, Anlauf-Hinweis');
+  await page.click('.st-all');
   await page.waitForSelector('#nutr-dialog[open]');
   const txt = await page.textContent('#nutr-body');
   ok(txt.includes('Jod') && txt.includes('Omega-3') && txt.includes('Biotin'), 'Übersicht mit Jod, Omega-3, Biotin');
@@ -166,6 +171,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   }
   await p2.click('#dd-close');
   await p2.click('[data-view=history]');
+  await p2.click('[data-hseg=days]');
   await p2.waitForTimeout(300);
   ok((await p2.locator('#history li').count()) === 6, 'Verlauf auf dem neuen Gerät zeigt 6 Buchungen');
   // fremde Datei
@@ -176,6 +182,56 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   await p2.waitForSelector('#toast:not([hidden])');
   ok((await p2.textContent('#toast-text')).includes('kein Backup'), 'fremde Datei: ' + await p2.textContent('#toast-text'));
   await ctx2.close();
+
+  // 10) Auswertung mit 6 Wochen Beispieldaten
+  const ctx3 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p3 = await ctx3.newPage();
+  p3.on('pageerror', (e) => errors.push(e.message));
+  await p3.goto('http://localhost:8765/');
+  await p3.evaluate(async () => {
+    const { db } = window.__korb;
+    const day = (n) => { const d = new Date(); d.setDate(d.getDate() - n); d.setHours(18, 0, 0, 0); return d; };
+    const loc = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const add = (n, type, name, kcal, extra = {}) => db.addEntry({ type, productId: 'p:' + name, ts: day(n).toISOString(), date: loc(day(n)),
+      grams: 500, kcal, n: { kcal, protein: kcal / 20, alcohol: extra.alc || 0 }, snap: { name, edible: 1, isAlcohol: !!extra.alc } });
+    for (let w = 0; w < 6; w++) {
+      const b = w * 7;
+      await add(b + 1, 'purchase', 'Vollkornbrot', 1250);
+      await add(b + 1, 'purchase', 'Gouda jung', 1800 - w * 100);
+      await add(b + 2, 'purchase', 'Kartoffelchips', 2700);
+      await add(b + 2, 'purchase', 'Pils 6 × 0,5 l', 1290, { alc: 120 });
+      await add(b + 3, 'meal', 'Kantine Mittag', 700);
+      await add(b + 4, 'meal', 'Kantine Mittag', 700);
+      await add(b + 4, 'purchase', 'Haferflocken', 1870);
+      await add(b + 5, 'purchase', 'Nudeln', 1790);
+      await add(b + 5, 'purchase', 'Äpfel', 400);
+      await add(b + 6, 'waste', 'Vollkornbrot', 300);
+    }
+  });
+  await p3.click('[data-view=history]');
+  await p3.waitForSelector('#stats .tile');
+  const s28 = await p3.textContent('#stats');
+  ok(!s28.includes('Hinweis: Du erfasst') && s28.includes('Kartoffelchips') && s28.includes('Alkohol'), '28 Tage: kein Anlauf-Hinweis, Top + Alkohol');
+  const firstTop = await p3.locator('#stats .st-card:has(h3:has-text("Top-Produkte")) .hbar-label').first().textContent();
+  ok(firstTop.startsWith('1. Kartoffelchips'), 'Platz 1: ' + firstTop);
+  ok((await p3.locator('#stats .st-card:has(h3:has-text("kcal pro Woche")) .hbar').count()) >= 4, 'kcal pro Woche: mind. 4 Wochen');
+  ok((await p3.locator('.daybar').count()) === 28, '28 Säulen im Tagesdiagramm');
+  await p3.locator('.daybar').nth(20).click();
+  ok(/: [\d.]+ kcal/.test(await p3.textContent('.daychart-cap')), 'Säule antippen: ' + await p3.textContent('.daychart-cap'));
+  await p3.screenshot({ path: `${S}/s4-stats.png`, fullPage: true });
+  await p3.click('[data-days="0"]');
+  await p3.waitForTimeout(300);
+  ok((await p3.textContent('#stats')).includes('Hinweis: Du erfasst'), 'Gesamt: Anlauf-Hinweis');
+  await p3.click('[data-days="custom"]');
+  await p3.fill('#st-from', await p3.evaluate(() => { const d = new Date(); d.setDate(d.getDate() - 13); return d.toISOString().slice(0, 10); }));
+  await p3.dispatchEvent('#st-from', 'change');
+  await p3.waitForTimeout(300);
+  ok((await p3.textContent('.st-period')).includes('14 Tage'), 'Eigener Zeitraum: ' + await p3.textContent('.st-period'));
+  await p3.selectOption('#stats select', 'protein');
+  await p3.waitForTimeout(200);
+  ok((await p3.textContent('#stats')).includes('g/Tag'), 'Nährwert pro Woche wählbar');
+  await p3.screenshot({ path: `${S}/s4-stats-custom.png`, fullPage: true });
+  await ctx3.close();
 
   ok((await n()) === 6, 'Buchungen gesamt: ' + await n());
   ok(errors.length === 0, 'keine JS-Fehler ' + JSON.stringify(errors));

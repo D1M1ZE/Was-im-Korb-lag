@@ -71,13 +71,29 @@
 
     <!-- Verlauf -->
     <section id="view-history" class="view">
-      <div class="row-buttons left">
-        <span class="small">Nährwerte pro Tag:</span>
-        <button class="secondary small-btn" data-nutr="7">7 Tage</button>
-        <button class="secondary small-btn" data-nutr="28">28 Tage</button>
-        <button class="secondary small-btn" data-nutr="0">Gesamt</button>
+      <div class="segments" role="tablist">
+        <button data-hseg="stats" class="active">Auswertung</button>
+        <button data-hseg="days">Tage</button>
       </div>
-      <div id="history"></div>
+
+      <div id="hseg-stats" class="hseg active">
+        <div id="st-range" class="chips" role="group" aria-label="Zeitraum">
+          <button data-days="7">7 Tage</button>
+          <button data-days="28" class="active">28 Tage</button>
+          <button data-days="90">90 Tage</button>
+          <button data-days="0">Gesamt</button>
+          <button data-days="custom">Eigener</button>
+        </div>
+        <div id="st-custom" class="grid2" hidden>
+          <label>Von<input id="st-from" type="date"></label>
+          <label>Bis<input id="st-to" type="date"></label>
+        </div>
+        <div id="stats"></div>
+      </div>
+
+      <div id="hseg-days" class="hseg">
+        <div id="history"></div>
+      </div>
     </section>
 
     <!-- Produkte -->

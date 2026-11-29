@@ -87,3 +87,33 @@ ok(!B.backupDue(null, null, now), 'ohne Buchungen keine Erinnerung');
 ok(!B.backupDue(null, '2026-11-25T10:00:00Z', now), 'erste Buchung vor 4 Tagen: noch keine Erinnerung');
 ok(B.backupDue(null, '2026-11-20T10:00:00Z', now), 'erste Buchung vor 9 Tagen, nie gesichert: Erinnerung');
 ok(B.backupDue('2026-11-22T11:00:00Z', '2026-10-01T10:00:00Z', now) && !B.backupDue('2026-11-23T13:00:00Z', '2026-10-01T10:00:00Z', now), 'Backup vor 7 Tagen: Erinnerung, vor 6 Tagen: nicht');
+
+// Auswertung
+const St = await import('../js/stats.js');
+ok(St.isoWeek('2026-11-29') === 48 && St.isoWeek('2027-01-01') === 53 && St.isoWeek('2026-01-01') === 1, 'Kalenderwochen (ISO)');
+ok(St.weekStart('2026-11-29') === '2026-11-23' && St.weekStart('2026-11-23') === '2026-11-23', 'Wochenanfang Montag');
+ok(St.dateRange('2026-10-24', '2026-10-27').length === 4, 'Zeitraum über Zeitumstellung: 4 Tage');
+const r = St.rangeFor(28, '2026-11-20', '2026-11-29');
+ok(r.from === '2026-11-20' && St.inRampUp(r.from, '2026-11-20'), '28 Tage, aber erst seit 20.11. gebucht → ab 20.11., Anlaufphase');
+ok(St.rangeFor(7, '2026-01-01', '2026-11-29').from === '2026-11-23' && !St.inRampUp('2026-11-23', '2026-01-01'), '7 Tage → ab 23.11., keine Anlaufphase');
+const mk = (date, type, name, kcal, extra = {}) => ({ type, productId: name, date, ts: date + 'T10:00:00.000Z', kcal, n: { kcal, ...(extra.n || {}) }, snap: { name, isAlcohol: !!extra.alc } });
+const es = [
+  mk('2026-11-23', 'purchase', 'Chips', 1000),
+  mk('2026-11-24', 'purchase', 'Chips', 1000),
+  mk('2026-11-24', 'purchase', 'Bier', 430, { alc: true, n: { alcohol: 40 } }),
+  mk('2026-11-25', 'meal', 'Kantine', 700),
+  mk('2026-11-30', 'purchase', 'Brot', 2000),
+  mk('2026-11-30', 'waste', 'Brot', 500),
+  mk('2026-12-10', 'purchase', 'außerhalb', 9999),
+];
+const s = St.periodStats(es, '2026-11-23', '2026-12-02');
+ok(s.nDays === 10 && s.total === 4630 && s.avg === 463, `10 Tage, 4630 kcal, Ø ${s.avg}/Tag`);
+ok(s.byType.waste === 500 && s.byType.meal === 700, 'Aufteilung nach Art');
+ok(s.weeks.length === 2 && s.weeks[0].week === 48 && s.weeks[0].days === 7 && s.weeks[1].days === 3 && s.weeks[1].kcal === 1500,
+  'Wochen: KW 48 (7 Tage), KW 49 (3 Tage, 1500 kcal)');
+ok(Math.abs(s.weeks[1].avg - 500) < 1e-9, 'Teilwoche: Ø pro Tag über 3 Tage');
+ok(s.top[0].name === 'Chips' && s.top[0].count === 2 && s.top[1].name === 'Brot' && s.top[1].kcal === 1500 && s.top[1].wasteKcal === 500,
+  'Top: Chips 2000 (2×), Brot 1500 (500 weggeworfen)');
+ok(s.alcohol.kcal === 430 && s.alcohol.grams === 40 && Math.abs(s.alcohol.gramsPerWeek - 28) < 1e-9 && s.avgWithoutAlcohol === 420,
+  'Alkohol getrennt: 430 kcal, 28 g pro Woche, Ø ohne Alkohol 420');
+ok(s.perDay.length === 10 && s.perDay.find((d) => d.date === '2026-11-30').kcal === 1500, 'kcal pro Tag (mit Abzug)');
