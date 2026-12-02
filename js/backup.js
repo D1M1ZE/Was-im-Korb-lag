@@ -54,7 +54,7 @@ export function parseBackup(text) {
       throw new Error('Das Backup enthält eine ungültige Buchung.');
     }
   }
-  // Gewicht gibt es erst seit Version 9 der App; ältere Backups haben keins
+  // Ältere Backups (vor Dezember 2026) enthalten noch kein Gewicht
   data.weights = Array.isArray(data.weights) ? data.weights : [];
   for (const w of data.weights) {
     if (!w || !/^\d{4}-\d\d-\d\d$/.test(w.date || '') || !(Number(w.kg) > 0)) throw new Error('Das Backup enthält ein ungültiges Gewicht.');
