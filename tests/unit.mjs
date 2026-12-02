@@ -117,3 +117,8 @@ ok(s.top[0].name === 'Chips' && s.top[0].count === 2 && s.top[1].name === 'Brot'
 ok(s.alcohol.kcal === 430 && s.alcohol.grams === 40 && Math.abs(s.alcohol.gramsPerWeek - 28) < 1e-9 && s.avgWithoutAlcohol === 420,
   'Alkohol getrennt: 430 kcal, 28 g pro Woche, Ø ohne Alkohol 420');
 ok(s.perDay.length === 10 && s.perDay.find((d) => d.date === '2026-11-30').kcal === 1500, 'kcal pro Tag (mit Abzug)');
+
+// Service Worker: alle App-Dateien in der Offline-Liste, Version zum Inhalt passend
+const SWV = await import('../tools/sw-version.mjs');
+const swProblems = SWV.check();
+ok(!swProblems.length, 'sw.js aktuell' + (swProblems.length ? ': ' + swProblems.join('; ') : ''));

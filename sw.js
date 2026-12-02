@@ -1,6 +1,8 @@
 // Service Worker: hält die App offline verfügbar.
-// Bei Änderungen an den Dateien VERSION erhöhen, damit Handys das Update laden.
-const VERSION = 'v6';
+// Nach Änderungen an App-Dateien: node tools/sw-version.mjs --write
+// (erhöht VERSION und trägt den Fingerabdruck HASH ein, sonst laden Handys kein Update).
+const VERSION = 'v7';
+const HASH = '997943036714';
 const CACHE = 'korb-' + VERSION;
 const FILES = [
   './',
@@ -16,6 +18,18 @@ const FILES = [
   'js/backup.js',
   'js/stats.js',
   'js/demo.js',
+  'js/ui.js',
+  'js/booking.js',
+  'js/scan.js',
+  'js/ref-picker.js',
+  'js/amount.js',
+  'js/product-form.js',
+  'js/meal-dialog.js',
+  'js/add-view.js',
+  'js/history-view.js',
+  'js/products-view.js',
+  'js/stats-view.js',
+  'js/data-dialog.js',
   'data/bls.json',
   'vendor/zxing.min.js',
   'manifest.webmanifest',

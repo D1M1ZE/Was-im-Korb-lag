@@ -1,0 +1,65 @@
+// Tab „Produkte“: eigene Produktliste, gruppiert.
+
+import * as db from './db.js';
+import * as refdb from './refdb.js';
+import { openProductForm } from './product-form.js';
+import { $, fmt, li, headLi, emptyLi } from './ui.js';
+
+export async function renderProducts() {
+  const ul = $('#products');
+  const q = $('#product-search').value.trim().toLowerCase();
+  const products = (await db.allProducts())
+    .filter((p) => !q || `${p.name} ${p.brand || ''} ${p.barcode || ''}`.toLowerCase().includes(q))
+    .sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  // Wie oft und wann zuletzt gebucht
+  const used = new Map();
+  for (const e of await db.allEntries()) {
+    if (e.type === 'waste') continue;
+    const u = used.get(e.productId) || { count: 0, last: '' };
+    u.count++;
+    if (e.ts > u.last) u.last = e.ts;
+    used.set(e.productId, u);
+  }
+  ul.replaceChildren();
+  if (!products.length) {
+    ul.appendChild(emptyLi(q ? 'Nichts gefunden.' : 'Noch keine Produkte. Gescannte Produkte landen hier.'));
+    return;
+  }
+  const groups = [
+    ['Mit Barcode', (p) => !p.ignored && p.kind === 'barcode'],
+    ['Ohne Barcode', (p) => !p.ignored && p.kind === 'loose'],
+    ['Auswärts (Favoriten)', (p) => !p.ignored && p.kind === 'meal'],
+    ['Ignoriert (zählen nicht)', (p) => p.ignored],
+  ];
+  for (const [title, test] of groups) {
+    const list = products.filter(test);
+    if (!list.length) continue;
+    ul.appendChild(headLi(title));
+    for (const p of list) {
+      let sub;
+      let badge = null;
+      if (p.ignored) sub = 'wird ignoriert';
+      else if (p.kind === 'meal') sub = `geschätzt ${fmt(p.portionKcal || 0)} kcal`;
+      else {
+        const ref = refdb.getRefSync(p.refId);
+        const kcal = p.per100.kcal != null ? p.per100.kcal : (ref ? ref.values.kcal : null);
+        sub = [
+          p.kind === 'barcode' ? `${fmt(p.grams || 0)} g` : null,
+          kcal != null ? `${fmt(kcal)} kcal/100 g` : null,
+          p.edible < 1 ? `${fmt(p.edible * 100)} % essbar` : null,
+        ].filter(Boolean).join(' · ');
+        if (p.isAlcohol) badge = 'Alkohol';
+      }
+      const u = used.get(p.id);
+      sub += u ? ` · ${u.count}× gebucht, zuletzt ${new Date(u.last).toLocaleDateString('de-DE')}` : ' · noch nicht gebucht';
+      ul.appendChild(li({
+        name: p.name + (p.brand ? ` · ${p.brand}` : ''),
+        sub,
+        badge,
+        onClick: () => openProductForm(p, 'edit', null, () => renderProducts()),
+      }));
+    }
+  }
+}
+
+$('#product-search').addEventListener('input', renderProducts);

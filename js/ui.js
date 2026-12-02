@@ -1,0 +1,125 @@
+// Gemeinsame Bausteine der Oberfläche: Formatierung, Toast, Listenzeilen,
+// Rückfrage-Dialog. Hängt von keiner anderen Ansicht ab.
+
+import { localDate } from './calc.js';
+
+export const $ = (sel) => document.querySelector(sel);
+
+export const fmt = (x, d = 0) => Number(x).toLocaleString('de-DE', { maximumFractionDigits: d, minimumFractionDigits: d });
+export const dShort = (s) => new Date(s + 'T12:00:00').toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+export const dLong = (s) => new Date(s + 'T12:00:00').toLocaleDateString('de-DE');
+export const pct = (x) => `${fmt(x * 100)} %`;
+
+// Welche Ansicht gerade offen ist (wird von app.js gesetzt)
+export const nav = { view: 'scan', seg: 'loose', hseg: 'days' };
+
+// app.js trägt hier ein, was nach einer Änderung neu gezeichnet wird.
+export const hooks = { refresh: async () => {} };
+export function refresh() {
+  return hooks.refresh();
+}
+
+export function anyDialogOpen() {
+  return !!document.querySelector('dialog[open]');
+}
+
+// ---------------------------------------------------------------- Datum/Uhrzeit
+
+// Wert für <input type="datetime-local"> (lokale Zeit)
+export function toLocalInput(d) {
+  const t = new Date(d);
+  return `${localDate(t)}T${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+}
+
+// Zeitpunkt aus einem datetime-local-Feld. Unverändert → genauer Ausgangszeitpunkt;
+// geändert → Sekunden/Millisekunden vom Ausgangszeitpunkt übernehmen, damit zwei
+// Buchungen in derselben Minute unterscheidbar bleiben. null = ungültig.
+export function whenFrom(input, base) {
+  const b = new Date(base);
+  if (!input.value || input.value === toLocalInput(b)) return b;
+  const d = new Date(input.value);
+  if (Number.isNaN(d.getTime())) return null;
+  d.setSeconds(b.getSeconds(), b.getMilliseconds());
+  return d;
+}
+
+// ---------------------------------------------------------------- Toast & Feedback
+
+let toastTimer = null;
+
+export function toast(text, actionLabel, action, ms = 5000) {
+  $('#toast-text').textContent = text;
+  const btn = $('#toast-action');
+  btn.textContent = actionLabel || '';
+  btn.onclick = action ? () => { hideToast(); action(); } : null;
+  $('#toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, ms);
+}
+
+export function hideToast() {
+  $('#toast').hidden = true;
+}
+
+let audioCtx = null;
+export function beep(ok = true) {
+  try {
+    if (navigator.vibrate) navigator.vibrate(ok ? 60 : [40, 60, 40]);
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.frequency.value = ok ? 1200 : 400;
+    g.gain.value = 0.08;
+    o.connect(g).connect(audioCtx.destination);
+    o.start();
+    o.stop(audioCtx.currentTime + 0.09);
+  } catch (_) { /* ohne Ton */ }
+}
+
+// ---------------------------------------------------------------- Elemente & Listen
+
+export function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+export function headLi(text) {
+  const e = el('li', 'list-head', text);
+  e.style.cssText = 'background:none;border:0;padding:0;margin:12px 0 6px';
+  return e;
+}
+
+export function emptyLi(text) {
+  const e = el('li', 'empty', text);
+  e.style.cssText = 'background:none;border:0;justify-content:center';
+  return e;
+}
+
+export function li({ name, sub, right, rightClass, badge, badgeClass, onClick, onDelete, onEdit }) {
+  const row = document.createElement('li');
+  const main = el('div', 'main');
+  main.appendChild(el('div', 'name', name));
+  if (sub) main.appendChild(el('div', 'sub', sub));
+  row.appendChild(main);
+  if (badge) row.appendChild(el('span', 'badge' + (badgeClass ? ' ' + badgeClass : ''), badge));
+  if (right != null) row.appendChild(el('span', 'kcal' + (rightClass ? ' ' + rightClass : ''), right));
+  if (onEdit) {
+    const d = el('button', 'link', '✎');
+    d.setAttribute('aria-label', 'Bearbeiten');
+    d.addEventListener('click', (e) => { e.stopPropagation(); onEdit(); });
+    row.appendChild(d);
+  }
+  if (onDelete) {
+    const d = el('button', 'link', '✕');
+    d.setAttribute('aria-label', 'Buchung löschen');
+    d.addEventListener('click', (e) => { e.stopPropagation(); onDelete(); });
+    row.appendChild(d);
+  }
+  if (onClick) {
+    row.classList.add('clickable');
+    row.addEventListener('click', onClick);
+  }
+  return row;
+}
