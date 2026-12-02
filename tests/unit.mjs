@@ -117,3 +117,58 @@ ok(s.top[0].name === 'Chips' && s.top[0].count === 2 && s.top[1].name === 'Brot'
 ok(s.alcohol.kcal === 430 && s.alcohol.grams === 40 && Math.abs(s.alcohol.gramsPerWeek - 28) < 1e-9 && s.avgWithoutAlcohol === 420,
   'Alkohol getrennt: 430 kcal, 28 g pro Woche, Ø ohne Alkohol 420');
 ok(s.perDay.length === 10 && s.perDay.find((d) => d.date === '2026-11-30').kcal === 1500, 'kcal pro Tag (mit Abzug)');
+
+// Service Worker: alle App-Dateien in der Offline-Liste, Version zum Inhalt passend
+const SWV = await import('../tools/sw-version.mjs');
+const swProblems = SWV.check();
+ok(!swProblems.length, 'sw.js aktuell' + (swProblems.length ? ': ' + swProblems.join('; ') : ''));
+
+// Vorrat: Einkauf über mehrere Tage verteilen
+const reis = mk('2026-11-28', 'purchase', 'Reis', 3500, { n: { protein: 70 } });
+reis.snap.spreadDays = 10;
+const sp = St.spreadEntries([reis, mk('2026-11-28', 'purchase', 'Brot', 1000)]);
+ok(sp.length === 11 && sp.filter((e) => e.productId === 'Reis').every((e) => e.kcal === 350 && e.n.protein === 7), 'Reis 3500 kcal auf 10 Tage: 350 kcal/Tag');
+const sv = St.periodStats(sp, '2026-11-28', '2026-12-02');
+ok(sv.total === 1000 + 5 * 350 && sv.count === 2, `5 Tage im Zeitraum: ${sv.total} kcal, ${sv.count} Buchungen (Rest ist noch nicht gegessen)`);
+ok(sv.top.find((p) => p.name === 'Reis').count === 1, 'Top-Produkte: Vorrat zählt als 1× gekauft');
+const sv2 = St.periodStats(sp, '2026-12-01', '2026-12-02');
+ok(sv2.total === 700 && sv2.count === 0, 'späterer Zeitraum: nur die Tagesanteile, keine neue Buchung');
+const pv = { id: 'r', kind: 'barcode', name: 'Reis', grams: 1000, spreadDays: 30, per100: { kcal: 350 } };
+ok(C.makeEntry({ type: 'purchase', product: pv, per100: pv.per100 }).snap.spreadDays === 30 &&
+  C.makeEntry({ type: 'waste', product: pv, per100: pv.per100, grams: 100 }).snap.spreadDays == null, 'Buchung merkt sich den Vorrat (nicht beim Wegwerfen)');
+
+// Gewicht: Trend und geschätzter Verbrauch
+const wts = [];
+for (let i = 0; i <= 28; i += 7) wts.push({ date: St.addDays('2026-10-15', i), kg: 90 - i * (0.5 / 7) + (i === 14 ? 0.4 : 0) });
+const tr = St.weightTrend(wts, '2026-10-01', '2026-11-30');
+ok(Math.abs(tr.perWeek + 0.5) < 0.05 && tr.spanDays === 28, `Trend: ${tr.perWeek.toFixed(2)} kg/Woche über ${tr.spanDays} Tage (Ausreißer geglättet)`);
+const eat = [];
+for (let d = '2026-10-01'; d <= '2026-11-12'; d = St.addDays(d, 1)) eat.push(mk(d, 'purchase', 'Essen', 2000));
+const est3 = St.energyEstimate(eat, wts, '2026-10-01', '2026-11-30', '2026-10-01');
+ok(est3.tdee && Math.abs(est3.intake - 2000) < 1e-9 && Math.abs(est3.tdee - (2000 + 0.5 / 7 * 7700)) < 60,
+  `Verbrauch ≈ ${Math.round(est3.tdee)} kcal/Tag bei 2000 gegessen und −0,5 kg/Woche`);
+ok(St.energyEstimate(eat, wts.slice(0, 2), '2026-10-01', '2026-11-30', '2026-10-01').reason === 'fewWeights' ||
+  St.energyEstimate(eat, wts.slice(0, 3), '2026-10-01', '2026-11-30', '2026-10-01').reason === 'shortSpan', 'zu wenig Messungen: keine Schätzung');
+const er = St.energyEstimate(eat, wts, '2026-10-01', '2026-11-30', '2026-10-20');
+ok(er.reason === 'shortSpan' && er.spanDays === 7, 'Messungen in der Anlaufphase zählen nicht (nur noch 7 Tage übrig)');
+const bkW = B.parseBackup(JSON.stringify(B.makeBackup({ products: [], entries: [], meta: [], weights: [{ date: '2026-11-01', kg: 88, ts: '2026-11-01T07:00:00Z' }] })));
+const pw = B.planImport(bkW, { entries: [], products: [], meta: [], weights: [{ date: '2026-11-01', kg: 88.5, ts: '2026-11-02T07:00:00Z' }] });
+ok(bkW.weights.length === 1 && pw.weights.length === 0 && B.planImport(bkW, { entries: [], products: [], meta: [] }).summary.weightsNew === 1,
+  'Gewicht im Backup; beim Einspielen gewinnt der neuere Wert');
+ok(B.parseBackup(JSON.stringify({ ...bk, weights: undefined })).weights.length === 0, 'altes Backup ohne Gewicht geht');
+
+// Richtwerte und Zusammenfassung für Claude
+const R = await import('../js/recommend.js');
+ok(R.compare('fiber', 18, 'm', 2000).status === 'low' && R.compare('salt', 8, 'f', 2000).status === 'high' && R.compare('protein', 60, 'm', 2000).status === 'ok',
+  'Richtwerte: 18 g Ballaststoffe zu wenig, 8 g Salz zu viel, 60 g Eiweiß passt');
+ok(Math.abs(R.target('satFat', 'm', 2700) - 30) < 1e-9 && R.target('iron', 'f') === 16 && R.compare('fiber', 18, undefined, 2000) === null,
+  'gesättigte Fette 10 % von 2700 kcal = 30 g; Eisen Frauen 16 mg; ohne Geschlecht kein Vergleich');
+const Su = await import('../js/summary.js');
+const sumEntries = St.spreadEntries(C.withEstimates([...es, { ...e1, date: '2026-11-26', ts: '2026-11-26T11:00:00.000Z' }]));
+const txt = Su.buildSummary({ entries: sumEntries, weights: wts, from: '2026-11-23', to: '2026-12-02', firstDate: '2026-11-23', sex: 'm' });
+ok(txt.startsWith('# Meine Ernährungsdaten') && txt.includes('Ich möchte abnehmen') && txt.includes('**'), 'Zusammenfassung beginnt mit der Bitte');
+ok(/1\. Chips: 200 kcal pro Tag/.test(txt) && txt.includes('Alkohol') && txt.includes('Achtung: Ich erfasse erst seit'), 'Top-Produkte (kcal pro Tag), Alkohol, Anlauf-Hinweis');
+ok(/\| Salz \| [\d,]+ g \| höchstens 6 g \|/.test(txt) && txt.includes('für Männer'), 'Nährstoff-Tabelle mit Richtwerten');
+ok(txt.includes('## Gewicht') && txt.includes('Auswärts essen'), 'Gewicht und Auswärts-Abschnitt');
+ok(R.compare('zinc', 1.4, 'm', 2000, 0.07).status === 'unsure' && R.compare('protein', 50, 'm', 2000, 0.8).status === 'ok' &&
+  Math.abs(R.compare('protein', 50, 'm', 2000, 0.8).projected - 62.5) < 1e-9, 'wenig erfasst: keine Bewertung; 80 % erfasst: hochgerechnet');

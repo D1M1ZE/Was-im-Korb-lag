@@ -58,7 +58,25 @@ export function inRampUp(from, firstDate) {
   return !!firstDate && from < addDays(firstDate, RAMP_UP_DAYS);
 }
 
-// Hauptfunktion. `entries` sollten durch withEstimates() gelaufen sein.
+// Vorräte: Einkäufe mit `snap.spreadDays` (z. B. 5 kg Reis, reicht 40 Tage) werden
+// auf so viele Tage verteilt, beginnend am Einkaufstag. Gibt neue Objekte zurück;
+// Teile tragen `part` (0, 1, …) und `parts`. Tage nach heute zählen in keinem
+// Zeitraum, der heute endet: Das ist noch nicht gegessen.
+export function spreadEntries(entries) {
+  const out = [];
+  for (const e of entries) {
+    const days = Math.round(Number(e.snap && e.snap.spreadDays) || 0);
+    if (days < 2 || (e.type !== 'purchase' && e.type !== 'loose')) { out.push(e); continue; }
+    const n = {};
+    for (const k in e.n || {}) n[k] = e.n[k] / days;
+    for (let i = 0; i < days; i++) {
+      out.push({ ...e, date: addDays(e.date, i), kcal: (e.kcal || 0) / days, n, part: i, parts: days });
+    }
+  }
+  return out;
+}
+
+// Hauptfunktion. `entries` sollten durch withEstimates() und spreadEntries() gelaufen sein.
 export function periodStats(entries, from, to) {
   const list = entries.filter((e) => e.date >= from && e.date <= to);
   const days = dateRange(from, to);
@@ -109,7 +127,7 @@ export function periodStats(entries, from, to) {
     }
     const p = prod.get(e.productId);
     if (e.type === 'waste') p.wasteKcal += e.kcal || 0;
-    else { p.count++; p.type = e.type; p.name = e.snap.name; }
+    else { if (!e.part) p.count++; p.type = e.type; p.name = e.snap.name; }
     p.kcal += sign(e) * (e.kcal || 0);
   }
   const top = [...prod.values()]
@@ -135,11 +153,64 @@ export function periodStats(entries, from, to) {
   };
 
   return {
-    from, to, nDays, count: list.length,
+    from, to, nDays, count: list.filter((e) => !e.part).length,
     total, avg: total / nDays,
     avgWithoutAlcohol: (total - drinkKcal) / nDays,
     byType, perDay: days.map((d) => ({ date: d, kcal: perDay.get(d) })),
     weeks, top, alcohol,
     nutrients: totals(list),
   };
+}
+
+// ---------------------------------------------------------------- Gewicht
+
+// So viele kcal entsprechen grob 1 kg Körpergewicht (Fett mit etwas Wasser).
+export const KCAL_PER_KG = 7700;
+// Ab so vielen Tagen zwischen erster und letzter Messung wird der Verbrauch geschätzt.
+export const ESTIMATE_MIN_DAYS = 21;
+
+function dayIndex(s) {
+  return Math.round(toDate(s).getTime() / 864e5);
+}
+
+// Gerade durch die Messpunkte (kleinste Quadrate): glättet Schwankungen durch
+// Wasser, Salz, Uhrzeit. weights: [{ date, kg }]. Gibt null bei < 2 Messungen.
+export function weightTrend(weights, from, to) {
+  const pts = weights.filter((w) => w.date >= from && w.date <= to)
+    .map((w) => ({ date: w.date, kg: Number(w.kg), x: dayIndex(w.date) }))
+    .sort((a, b) => a.x - b.x);
+  if (pts.length < 2 || pts[0].x === pts[pts.length - 1].x) {
+    return { points: pts, slope: null };
+  }
+  const n = pts.length;
+  const mx = pts.reduce((s, p) => s + p.x, 0) / n;
+  const my = pts.reduce((s, p) => s + p.kg, 0) / n;
+  let sxy = 0;
+  let sxx = 0;
+  for (const p of pts) { sxy += (p.x - mx) * (p.kg - my); sxx += (p.x - mx) ** 2; }
+  const slope = sxy / sxx; // kg pro Tag
+  const at = (s) => my + slope * (dayIndex(s) - mx);
+  const first = pts[0].date;
+  const last = pts[n - 1].date;
+  return {
+    points: pts, slope, perWeek: slope * 7, at,
+    first, last, spanDays: pts[n - 1].x - pts[0].x,
+    change: at(last) - at(first),
+  };
+}
+
+// Geschätzter Verbrauch (kcal pro Tag) aus Essen und Gewichtsverlauf:
+// Verbrauch = Ø gegessen − Gewichtsänderung pro Tag × 7700.
+// Nur außerhalb der Anlaufphase und wenn die Messungen ≥ 21 Tage auseinander liegen.
+// entries: mit Schätzungen und Vorräten verteilt.
+export function energyEstimate(entries, weights, from, to, firstDate) {
+  if (!firstDate) return { reason: 'noEntries' };
+  const start = [from, addDays(firstDate, RAMP_UP_DAYS)].sort().pop();
+  if (start > to) return { reason: 'rampUp' };
+  const t = weightTrend(weights, start, to);
+  if (t.slope == null) return { reason: 'fewWeights', count: t.points.length };
+  if (t.spanDays < ESTIMATE_MIN_DAYS) return { reason: 'shortSpan', spanDays: t.spanDays };
+  const s = periodStats(entries, t.first, t.last);
+  const tdee = s.avg - t.slope * KCAL_PER_KG;
+  return { tdee, intake: s.avg, slope: t.slope, perWeek: t.perWeek, from: t.first, to: t.last, days: s.nDays };
 }

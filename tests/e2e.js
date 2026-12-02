@@ -10,13 +10,22 @@ const ROOT = path.join(__dirname, '..');
 const S = path.join(__dirname, '.cache');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
   '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+let swExtra = ''; // simuliert eine neue Version von sw.js
 const server = http.createServer((req, res) => {
   const f = path.join(ROOT, decodeURIComponent(req.url.split('?')[0]).replace(/\/$/, '/index.html'));
   if (!f.startsWith(ROOT) || !fs.existsSync(f)) { res.writeHead(404); res.end(); return; }
   res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' });
+  if (f.endsWith('sw.js')) { res.end(fs.readFileSync(f, 'utf8') + swExtra); return; }
   fs.createReadStream(f).pipe(res);
 }).listen(8765);
 const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exitCode = 1; };
+// Eigener Rückfrage-Dialog der App: Text lesen und bestätigen
+const askOk = async (pg) => {
+  await pg.waitForSelector('#ask-dialog[open]');
+  const t = await pg.textContent('#ask-text');
+  await pg.click('#ask-ok');
+  return t;
+};
 (async () => {
   const browser = await chromium.launch({ channel: 'chromium', args: [
     '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${S}/ean.y4m`] });
@@ -160,9 +169,9 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   const n2 = () => p2.evaluate(async () => (await window.__korb.db.allEntries()).length);
   for (const round of [1, 2]) {
     let dialogMsg = '';
-    p2.once('dialog', (d) => { dialogMsg = d.message(); d.accept(); });
     const [chooser] = await Promise.all([p2.waitForEvent('filechooser'), p2.click('#dd-import')]);
     await chooser.setFiles(bkPath);
+    if (round === 1) dialogMsg = await askOk(p2);
     await p2.waitForSelector('#toast:not([hidden])');
     const t = await p2.textContent('#toast-text');
     if (round === 1) ok(dialogMsg.includes('6 neue Buchungen') && (await n2()) === 6 && t.includes(`${bk.products.length} Produkte`), `eingespielt: ${t}`);
@@ -220,6 +229,30 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   await p3.locator('.daybar').nth(20).click();
   ok(/: [\d.]+ kcal/.test(await p3.textContent('.daychart-cap')), 'Säule antippen: ' + await p3.textContent('.daychart-cap'));
   await p3.screenshot({ path: `${S}/s4-stats.png`, fullPage: true });
+  // Gewicht: ohne Messungen nur Hinweis, dann über den Dialog und als Verlauf
+  ok((await p3.textContent('#stats')).includes('Trag ab und zu dein Gewicht ein'), 'Gewicht: Hinweis ohne Messungen');
+  await p3.evaluate(async () => {
+    const { db } = window.__korb;
+    const loc = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    for (const n of [35, 28, 21, 14, 7]) await db.putWeight({ date: loc(n), kg: 92 - (35 - n) * 0.07, ts: new Date().toISOString() });
+  });
+  await p3.click('#wt-add');
+  await p3.waitForSelector('#weight-dialog[open]');
+  ok(await p3.waitForFunction(() => document.activeElement.name === 'kg', null, { timeout: 2000 }).then(() => true, () => false), 'Gewicht-Dialog: Fokus im kg-Feld');
+  await p3.fill('#weight-form [name=kg]', '89.5');
+  await p3.click('#wt-ok');
+  await p3.waitForSelector('#stats .wchart');
+  const wtxt = await p3.textContent('#stats');
+  ok(wtxt.includes('89,5') && /−0,\d kg\/Woche/.test(wtxt), 'Gewicht: zuletzt 89,5 kg, Trend kg/Woche');
+  ok(wtxt.includes('Geschätzter Verbrauch: ≈'), 'Verbrauch geschätzt: ' + (wtxt.match(/Geschätzter Verbrauch: ≈ [\d.]+ kcal/) || [''])[0]);
+  await p3.locator('#stats .st-card:has(h3:has-text("Gewicht"))').screenshot({ path: `${S}/s6-weight.png` });
+  await p3.click('#stats summary:has-text("Alle Messungen (6)")');
+  await p3.click('#stats .wlist li:has-text("89,5 kg")');
+  await p3.waitForSelector('#weight-dialog[open]');
+  await p3.click('#wt-delete');
+  await askOk(p3);
+  await p3.waitForTimeout(300);
+  ok((await p3.evaluate(async () => (await window.__korb.db.allWeights()).length)) === 5, 'Messung gelöscht');
   await p3.click('[data-days="0"]');
   await p3.waitForTimeout(300);
   ok((await p3.textContent('#stats')).includes('Hinweis: Du erfasst'), 'Gesamt: Anlauf-Hinweis');
@@ -228,7 +261,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   await p3.dispatchEvent('#st-from', 'change');
   await p3.waitForTimeout(300);
   ok((await p3.textContent('.st-period')).includes('14 Tage'), 'Eigener Zeitraum: ' + await p3.textContent('.st-period'));
-  await p3.selectOption('#stats select', 'protein');
+  await p3.selectOption('#stats select.nutr-select', 'protein');
   await p3.waitForTimeout(200);
   ok((await p3.textContent('#stats')).includes('g/Tag'), 'Nährwert pro Woche wählbar');
   await p3.screenshot({ path: `${S}/s4-stats-custom.png`, fullPage: true });
@@ -286,11 +319,11 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   const pz = await p4.evaluate(async () => (await window.__korb.db.allEntries()).find((e) => e.snap.name.includes('Pizza')));
   ok(pz.grams === 175 && Math.abs(pz.kcal - 437.5) < 0.1 && Math.abs(pz.n.protein - 17.5) < 0.01, `gespeichert: ${pz.grams} g, ${pz.kcal} kcal, ${pz.n.protein} g Eiweiß`);
   // Kantine im Verlauf öffnen und löschen
-  p4.once('dialog', (d) => d.accept());
   await p4.click('#history li:has-text("Kantine Mittag")');
   await p4.waitForSelector('#meal-dialog[open]');
   ok((await p4.inputValue('#meal-form [name=when]')) === yesterday, 'Kantine: Datum/Uhrzeit vorbelegt');
   await p4.click('#ml-delete');
+  await askOk(p4);
   await p4.waitForTimeout(300);
   ok((await n4()) === 1, 'Kantine gelöscht');
   // Testwerkzeuge
@@ -301,19 +334,147 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   const withDemo = await n4();
   ok(withDemo > 40, `Beispieldaten: ${withDemo - 1} Buchungen`);
   await p4.screenshot({ path: `${S}/s5-dev.png` });
+  // Zusammenfassung für Claude mit Beispieldaten
+  await p4.selectOption('#dd-sex', 'm');
+  await p4.selectOption('#dd-range', '28');
+  const [sumDl] = await Promise.all([p4.waitForEvent('download'), p4.click('#dd-sum-save')]);
+  await sumDl.saveAs(`${S}/zusammenfassung.md`);
+  const sumTxt = fs.readFileSync(`${S}/zusammenfassung.md`, 'utf8');
+  ok(/^korb-zusammenfassung-.*\.md$/.test(sumDl.suggestedFilename()) && sumTxt.includes('Ich möchte abnehmen') &&
+    sumTxt.includes('Top-Produkte') && sumTxt.includes('| Ballaststoffe |'), `Zusammenfassung ${sumDl.suggestedFilename()}: ${sumTxt.length} Zeichen`);
+  await p4.click('#dd-sum-copy');
+  await p4.waitForFunction(() => /^Kop/.test(document.querySelector('#toast-text').textContent), null, { timeout: 5000 }).catch(() => {});
+  ok((await p4.textContent('#toast-text')).startsWith('Kop'), 'Kopieren: ' + await p4.textContent('#toast-text'));
+  await p4.click('#dd-close');
+  await p4.click('[data-view=history]');
+  await p4.click('[data-hseg=stats]');
+  await p4.waitForSelector('#stats .tile');
+  const rTxt = await p4.textContent('#stats');
+  ok(rTxt.includes('Im Vergleich zu Empfehlungen') && rTxt.includes('Ballaststoffe') && rTxt.includes('höchstens 6 g'), 'Auswertung: Vergleich mit Richtwerten (Männer)');
+  await p4.locator('#stats .st-card:has(h3:has-text("Empfehlungen"))').screenshot({ path: `${S}/s6-recommend.png` });
+  await p4.click('.st-all');
+  await p4.waitForSelector('#nutr-dialog[open]');
+  ok((await p4.textContent('#nutr-body')).includes('≥ 30'), 'Nährwert-Übersicht mit Richtwert-Spalte');
+  await p4.click('#nutr-close');
+  await p4.click('#data-btn');
+  await p4.evaluate(() => { document.querySelector('#dd-dev').open = true; });
   await p4.click('#dd-demo-del');
   await p4.waitForTimeout(300);
   ok((await n4()) === 1, 'Beispieldaten entfernt, eigene Buchung bleibt');
-  p4.once('dialog', (d) => d.accept());
   await p4.click('#dd-clear-entries');
+  await askOk(p4);
   await p4.waitForTimeout(300);
   ok((await n4()) === 0 && (await p4.evaluate(async () => (await window.__korb.db.allProducts()).length)) >= 4, 'Alle Buchungen gelöscht, Produkte bleiben');
-  p4.once('dialog', (d) => d.accept());
-  await Promise.all([p4.waitForEvent('load'), p4.click('#dd-clear-all')]);
+  await p4.click('#dd-clear-all');
+  await Promise.all([p4.waitForEvent('load'), askOk(p4)]);
   await p4.waitForTimeout(500);
   const prods = await p4.evaluate(async () => (await window.__korb.db.allProducts()).map((p) => p.name));
   ok(prods.length === 3 && !prods.some((x) => x.includes('Pizza')), 'Alles zurückgesetzt, Standard-Favoriten neu angelegt');
   await ctx4.close();
+
+  // 12) Ohne Netz: „Später nachsehen“, Wegwerfen mit Warnung, Ø oben, Backup zurücknehmen
+  const ctx5 = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+  const p5 = await ctx5.newPage();
+  p5.on('pageerror', (e) => errors.push(e.message));
+  p5.on('console', (m) => { if (m.type() === 'error' && !/404|ERR_FAILED|ERR_INTERNET/.test(m.text())) errors.push(m.text()); });
+  await ctx5.route(/openfoodfacts/, (route) => route.abort('internetdisconnected'));
+  await p5.goto('http://localhost:8765/');
+  const n5 = () => p5.evaluate(async () => (await window.__korb.db.allEntries()).length);
+  ok(await p5.isHidden('#today-sum'), 'ohne Buchungen kein Ø oben');
+  await p5.fill('#manual-code', '4006381333931');
+  await p5.click('#manual-form button');
+  await p5.waitForSelector('#product-dialog[open]');
+  ok((await p5.textContent('#pf-note')).includes('Keine Verbindung') && await p5.isVisible('#pf-later'), 'offline: Knopf „Später nachsehen“');
+  await p5.click('#pf-later');
+  await p5.waitForSelector('#pending-box:not([hidden])');
+  ok((await p5.textContent('#pending-text')).includes('1 Barcode') && (await n5()) === 0, 'vorgemerkt, noch nicht gebucht');
+  // Scan-Zeitpunkt auf gestern setzen, dann wieder online
+  const pendTs = await p5.evaluate(async () => {
+    const { db } = window.__korb;
+    const list = await db.getMeta('pending');
+    list[0].ts = new Date(Date.now() - 864e5).toISOString();
+    await db.setMeta('pending', list);
+    return list[0].ts;
+  });
+  await ctx5.unroute(/openfoodfacts/);
+  await ctx5.route(/openfoodfacts/, (route) => route.fulfill({ json: { status: 1, product: {
+    product_name: 'Steinofen-Pizza Salami', brands: 'Testmarke', product_quantity: '350', product_quantity_unit: 'g',
+    nutriments: { 'energy-kcal_100g': 250, fat_100g: 10, proteins_100g: 10, carbohydrates_100g: 28, salt_100g: 1.3 } } } }));
+  await p5.click('#pending-btn');
+  await p5.waitForSelector('#product-dialog[open]');
+  ok((await p5.textContent('#pf-note')).includes('wird für diesen Tag gebucht'), 'Nachsehen: ' + (await p5.textContent('#pf-note')).slice(0, 60));
+  await p5.click('#pf-save');
+  await p5.waitForSelector('#pending-box[hidden]', { state: 'attached' });
+  const booked = await p5.evaluate(async () => (await window.__korb.db.allEntries())[0]);
+  ok(booked && booked.ts === pendTs && booked.kcal === 875, `mit Scan-Zeitpunkt gebucht: ${booked && booked.snap.name}, ${booked && booked.kcal} kcal`);
+  const avgTxt = await p5.textContent('#today-sum');
+  ok(/^Ø [\d.]+ kcal\/Tag\*$/.test(avgTxt), 'oben Ø statt „heute“: ' + avgTxt);
+  // Wegwerfen: mehr als gekauft → Rückfrage
+  await p5.click('[data-view=add]');
+  await p5.click('[data-seg=waste]');
+  await p5.click('#waste-list li:has-text("Steinofen-Pizza")');
+  await p5.waitForSelector('#amount-dialog[open]');
+  await p5.fill('#amount-form [name=value]', '3500');
+  ok((await p5.textContent('#am-preview')).includes('mehr als gekauft (350 g)'), 'Vorschau warnt: ' + await p5.textContent('#am-preview'));
+  await p5.click('#am-ok');
+  await p5.waitForSelector('#ask-dialog[open]');
+  ok((await p5.textContent('#ask-text')).includes('Vertippt'), 'Rückfrage: ' + await p5.textContent('#ask-text'));
+  await p5.click('#ask-cancel');
+  ok(await p5.isVisible('#amount-dialog') && (await n5()) === 1, '„Ändern“: Mengen-Dialog bleibt offen, nichts gebucht');
+  await p5.fill('#amount-form [name=value]', '100');
+  await p5.click('#am-ok');
+  await p5.waitForTimeout(300);
+  ok((await n5()) === 2 && await p5.isHidden('#ask-dialog'), '100 g weggeworfen ohne Rückfrage');
+  // Ø oben antippen → Auswertung
+  await p5.click('#today-sum');
+  await p5.waitForSelector('#stats .tile');
+  ok(await p5.isVisible('#hseg-stats'), 'Ø antippen öffnet die Auswertung');
+  // Vorrat: im Produkt merken, an einer Buchung nachträglich setzen
+  await p5.click('[data-view=products]');
+  await p5.click('#products li:has-text("Steinofen-Pizza")');
+  await p5.waitForSelector('#product-dialog[open]');
+  await p5.fill('#product-form [name=spreadDays]', '14');
+  await p5.click('#pf-save');
+  await p5.waitForTimeout(200);
+  const sdProd = await p5.evaluate(async () => (await window.__korb.db.getProduct('4006381333931')).spreadDays);
+  ok(sdProd === 14, 'Produkt: Vorrat reicht 14 Tage');
+  const avgBefore = await p5.textContent('#today-sum');
+  await p5.click('[data-view=history]');
+  await p5.click('[data-hseg=days]');
+  await p5.click('#history li:has-text("Steinofen-Pizza"):not(:has-text("weggeworfen"))');
+  await p5.waitForSelector('#entry-dialog[open]');
+  await p5.fill('#entry-form [name=spreadDays]', '2');
+  await p5.click('#ed-ok');
+  await p5.waitForTimeout(300);
+  ok((await p5.textContent('#history')).includes('Vorrat für 2 Tage'), 'Buchung zeigt „Vorrat für 2 Tage“');
+  ok((await p5.textContent('#today-sum')) === avgBefore, `Ø oben bleibt (beide Tage im Zeitraum): ${avgBefore}`);
+  // Backup: „Hat nicht geklappt“ nimmt es zurück
+  await p5.click('#data-btn');
+  await Promise.all([p5.waitForEvent('download'), p5.click('#dd-backup')]);
+  await p5.waitForFunction(() => document.querySelector('#dd-status').textContent.includes('heute'));
+  ok((await p5.textContent('#toast-action')) === 'Hat nicht geklappt', 'Toast bietet „Hat nicht geklappt“');
+  await p5.click('#toast-action');
+  await p5.waitForFunction(() => document.querySelector('#dd-status').textContent.includes('Noch kein Backup'));
+  ok(true, 'Backup zurückgenommen: Status wieder „Noch kein Backup“');
+  await ctx5.close();
+
+  // 13) Update des Service Workers: wartet, bis „Aktualisieren“ angetippt wird
+  const ctx6 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p6 = await ctx6.newPage();
+  p6.on('pageerror', (e) => errors.push(e.message));
+  await p6.goto('http://localhost:8765/?sw=1');
+  await p6.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 20000 });
+  ok(true, 'Service Worker aktiv (offline-fähig)');
+  swExtra = '\n// neue Version';
+  await p6.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
+  await p6.waitForFunction(() => document.querySelector('#toast-text').textContent.includes('Neue Version'), null, { timeout: 20000 });
+  const waiting = await p6.evaluate(async () => !!(await navigator.serviceWorker.getRegistration()).waiting);
+  ok(waiting, 'neue Version geladen, wartet (Seite läuft ungestört weiter)');
+  await Promise.all([p6.waitForEvent('load'), p6.click('#toast-action')]);
+  await p6.waitForFunction(async () => { const r = await navigator.serviceWorker.getRegistration(); return r && r.active && !r.waiting; });
+  ok(true, '„Aktualisieren“: neue Version aktiv, Seite neu geladen');
+  swExtra = '';
+  await ctx6.close();
 
   ok((await n()) === 6, 'Buchungen gesamt: ' + await n());
   ok(errors.length === 0, 'keine JS-Fehler ' + JSON.stringify(errors));

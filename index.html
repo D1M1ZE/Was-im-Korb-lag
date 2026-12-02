@@ -14,7 +14,7 @@
 <body>
   <header class="topbar">
     <h1>Was im Korb lag</h1>
-    <span id="today-sum" class="today"></span>
+    <button id="today-sum" type="button" class="today" hidden></button>
     <button id="data-btn" class="secondary small-btn" aria-label="Daten und Backup">Daten</button>
   </header>
 
@@ -27,6 +27,11 @@
         <button id="cam-toggle" class="cam-btn">Kamera starten</button>
       </div>
       <p id="cam-msg" class="hint"></p>
+
+      <div id="pending-box" class="note warn" hidden>
+        <span id="pending-text"></span>
+        <button type="button" id="pending-btn" class="secondary small-btn">Jetzt nachsehen</button>
+      </div>
 
       <form id="manual-form" class="row">
         <input id="manual-code" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
@@ -139,7 +144,10 @@
         <label data-kinds="barcode">Abtropfgewicht (g)<input name="drainedGrams" type="number" inputmode="decimal" step="any" min="0" placeholder="nur Dosen/Gläser"></label>
         <label data-kinds="barcode loose">kcal pro 100 g<span id="kcal-req">*</span><input name="n_kcal" type="number" inputmode="decimal" step="any" min="0"></label>
         <label data-kinds="barcode loose">Essbarer Anteil (%)<input name="ediblePct" type="number" inputmode="decimal" step="any" min="1" max="100"></label>
+        <label data-kinds="barcode loose">Vorrat: reicht etwa (Tage)<input name="spreadDays" type="number" inputmode="numeric" step="1" min="0" max="365" placeholder="nur Großpackungen"></label>
       </div>
+      <p class="small" data-kinds="barcode loose">Vorrat: Die kcal werden in der Auswertung über die Tage verteilt
+        statt alle am Einkaufstag zu zählen (z. B. 5 kg Reis, reicht 40 Tage). Leer lassen für normale Einkäufe.</p>
 
       <div data-kinds="barcode loose">
         <div class="ref-box">
@@ -179,6 +187,7 @@
       <div class="actions">
         <button type="button" id="pf-cancel" class="secondary">Abbrechen</button>
         <button type="button" id="pf-ignore" class="secondary">Ignorieren</button>
+        <button type="button" id="pf-later" class="secondary" hidden>Später nachsehen</button>
         <button type="button" id="pf-delete" class="danger">Löschen</button>
         <button type="submit" id="pf-save">Speichern</button>
       </div>
@@ -213,6 +222,7 @@
       <div class="grid2">
         <label>Gramm<input name="grams" type="number" inputmode="decimal" step="any" min="0" required></label>
         <label>Essbarer Anteil (%)<input name="ediblePct" type="number" inputmode="decimal" step="any" min="1" max="100"></label>
+        <label id="ed-spread-label">Verteilt auf (Tage)<input name="spreadDays" type="number" inputmode="numeric" step="1" min="0" max="365" placeholder="–"></label>
       </div>
       <p id="ed-preview" class="preview"></p>
       <p class="small">Die Nährwerte pro 100 g bleiben wie beim Buchen. Andere Werte fürs Produkt unter
@@ -283,7 +293,7 @@
     <p id="dd-status" class="note"></p>
 
     <h3 class="sub-head">Backup</h3>
-    <p class="small">Deine Daten liegen nur auf diesem Gerät. Das Backup enthält alles (Buchungen, Produkte,
+    <p class="small">Deine Daten liegen nur auf diesem Gerät. Das Backup enthält alles (Buchungen, Produkte, Gewicht,
       Favoriten). Datei an einem sicheren Ort ablegen, z.&nbsp;B. in der Cloud oder per Mail an dich.</p>
     <div class="row-buttons left">
       <button type="button" id="dd-backup">Backup speichern</button>
@@ -291,18 +301,34 @@
     </div>
 
     <h3 class="sub-head">Für Claude</h3>
-    <p class="small">Tabelle (CSV) mit einer Zeile pro Buchung: Datum, Produkt, Gramm, essbarer Anteil, kcal und
-      alle Nährwerte. Weggeworfenes steht mit Minus drin, alles lässt sich also einfach zusammenzählen.</p>
-    <label>Zeitraum
-      <select id="dd-range">
-        <option value="28" selected>Letzte 28 Tage</option>
-        <option value="90">Letzte 90 Tage</option>
-        <option value="0">Alles</option>
-      </select>
-    </label>
+    <p class="small"><strong>Zusammenfassung:</strong> ein Text mit einer Bitte um Tipps, deinen Kennzahlen,
+      Top-Produkten, Gewicht und Nährstoffen im Vergleich zu Richtwerten. In die Claude-App einfügen oder teilen.</p>
+    <div class="grid2">
+      <label>Zeitraum
+        <select id="dd-range">
+          <option value="28" selected>Letzte 28 Tage</option>
+          <option value="90">Letzte 90 Tage</option>
+          <option value="0">Alles</option>
+        </select>
+      </label>
+      <label>Richtwerte für
+        <select id="dd-sex" class="sex-select">
+          <option value="">bitte wählen</option>
+          <option value="f">Frauen</option>
+          <option value="m">Männer</option>
+        </select>
+      </label>
+    </div>
     <div class="row-buttons left">
-      <button type="button" id="dd-csv">CSV speichern</button>
-      <button type="button" id="dd-csv-share" class="secondary" hidden>Teilen …</button>
+      <button type="button" id="dd-sum-copy">Zusammenfassung kopieren</button>
+      <button type="button" id="dd-sum-share" class="secondary" hidden>Teilen …</button>
+      <button type="button" id="dd-sum-save" class="secondary">Als Datei</button>
+    </div>
+    <p class="small"><strong>Alle Buchungen (CSV):</strong> eine Zeile pro Buchung mit Datum, Produkt, Gramm,
+      essbarem Anteil, kcal und allen Nährwerten. Weggeworfenes steht mit Minus drin. Für genaue Nachfragen.</p>
+    <div class="row-buttons left">
+      <button type="button" id="dd-csv" class="secondary">CSV speichern</button>
+      <button type="button" id="dd-csv-share" class="secondary" hidden>CSV teilen …</button>
     </div>
 
     <h3 class="sub-head">Backup einspielen</h3>
@@ -328,8 +354,39 @@
       <p class="small">„Alles zurücksetzen“ löscht auch Produkte und Favoriten, wie bei einer Neuinstallation.</p>
     </details>
     <p id="dd-version" class="small source"></p>
+    <div id="dd-update-box" class="row-buttons left" hidden>
+      <button type="button" id="dd-update">Neue Version laden</button>
+    </div>
 
     <div class="actions"><button type="button" id="dd-close">Schließen</button></div>
+  </dialog>
+
+  <!-- Gewicht eintragen / ändern -->
+  <dialog id="weight-dialog">
+    <form id="weight-form" method="dialog" novalidate>
+      <h2 id="wt-title" tabindex="-1" autofocus>Gewicht</h2>
+      <p class="small">Am besten morgens nach dem Aufstehen, immer unter gleichen Bedingungen.
+        Einmal pro Woche reicht. Schwankungen von Tag zu Tag (Wasser, Salz) glättet die App.</p>
+      <div class="grid2">
+        <label>Tag<input name="date" type="date" required></label>
+        <label>Gewicht (kg)<input name="kg" type="number" inputmode="decimal" step="0.1" min="20" max="400" required></label>
+      </div>
+      <div class="actions">
+        <button type="button" id="wt-delete" class="danger" hidden>Löschen</button>
+        <button type="button" id="wt-cancel" class="secondary">Abbrechen</button>
+        <button type="submit" id="wt-ok">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Rückfrage (statt confirm) -->
+  <dialog id="ask-dialog">
+    <h2 id="ask-title" tabindex="-1" autofocus></h2>
+    <p id="ask-text" class="ask-text" tabindex="-1"></p>
+    <div class="actions">
+      <button type="button" id="ask-cancel" class="secondary">Abbrechen</button>
+      <button type="button" id="ask-ok">OK</button>
+    </div>
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden>

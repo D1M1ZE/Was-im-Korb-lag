@@ -27,6 +27,20 @@ an Claude für Ernährungstipps.
 - Multipack-Frage, Produktliste (bearbeiten, ignorieren, löschen), Snapshot der Werte pro Buchung.
 - Tab „Eintragen“: **Ohne Barcode** (BLS-Suche + Gramm + essbarer Anteil), **Auswärts** (Favoriten,
   optional Gerichte angeben, lernt mit), **Weggeworfen** (Restgewicht).
+- Oben rechts **Ø kcal/Tag der letzten 28 Tage** (statt „heute“), `*` = Anlaufphase, antippen = Auswertung.
+- **Vorrat:** Produkt-Feld `spreadDays` („reicht etwa N Tage“), Buchung merkt es in `snap.spreadDays`,
+  an der Buchung änderbar. `spreadEntries()` (js/stats.js) verteilt kcal/Nährwerte in Auswertung, Ø oben
+  und Zusammenfassung; Teile tragen `part`/`parts`, Tage nach heute zählen nicht. Verlauf und CSV bleiben roh.
+- **Gewicht:** Store `weights` (`{date, kg, ts}`, ein Wert pro Tag, IndexedDB-Version 2). Karte in der
+  Auswertung: letzter Wert, Trend (Regressionsgerade, `weightTrend`), SVG-Kurve, Liste. Geschätzter
+  Verbrauch (`energyEstimate`) = Ø gegessen − Steigung × 7700, erst nach Anlaufphase und ab 21 Tagen Abstand.
+- **Richtwerte** (`js/recommend.js`, DGE 25–50 J., gerundet), Auswahl Frauen/Männer in `meta.sex`.
+  Bewertung rechnet bei „erfasst“ < 100 % hoch, unter 50 % „zu wenig Daten“. Karte „Im Vergleich zu
+  Empfehlungen“ und Spalte in „Alle Nährwerte“.
+- **Zusammenfassung für Claude** (`js/summary.js`, Markdown): Bitte um Tipps, Kennzahlen, Wochen, Gewicht,
+  Top 15, Alkohol, Auswärts, Nährstoff-Tabelle, Grenzen. Kopieren / Teilen / als `.md`.
+- **Später nachsehen:** offline gescannte Barcodes in `meta.pending` (`[{code, ts}]`), Hinweis im Scan-Tab,
+  gebucht mit Scan-Zeitpunkt (`openProductForm(..., { bookAt })`).
 - Tab „Verlauf“ mit Bereichen **Buchungen** (Standard; jede Buchung antippen → Datum/Uhrzeit, Gramm,
   essbarer Anteil ändern oder löschen; Kantine → Mahlzeit-Dialog mit Datum/Uhrzeit und Löschen) und
   **Auswertung**. Auswertung: Zeitraum-Chips 7/28 (Standard)/90/
@@ -41,21 +55,31 @@ an Claude für Ernährungstipps.
   Darunter „Zum Testen“: Beispieldaten (6 Wochen, `demo: true`, IDs `demo:…`) hinzufügen/entfernen, alle
   Buchungen löschen, alles zurücksetzen; App-Version (aus dem Cache-Namen des Service Workers).
 - Produkte-Liste gruppiert (Mit Barcode / Ohne Barcode / Auswärts / Ignoriert) mit „N× gebucht, zuletzt …“.
-- Nach einem Update des Service Workers erscheint „Neue Version der App geladen – Neu laden“.
+- Neue Version des Service Workers wartet (kein `skipWaiting` beim Installieren); Toast „Neue Version
+  verfügbar – Aktualisieren“ bzw. Knopf im Daten-Dialog schickt `skipWaiting`, danach lädt die Seite neu.
+  Beim Zurückkehren in die App `reg.update()`.
+- Eigener Rückfrage-Dialog `ask()` (js/ui.js) statt `confirm()`. Toasts wandern in den obersten offenen
+  Dialog, sonst wären sie dahinter nicht antippbar.
 
 ## Nächste Schritte
 
 1. **Schritt 5 – Feinschliff, Test auf dem echten Handy.** Erste Rückmeldungen (Kantine „unsichtbar“ im
-   Verlauf, Buchungen nicht änderbar, Tastatur springt auf, Testwerkzeuge fehlen) sind umgesetzt.
+   Verlauf, Buchungen nicht änderbar, Tastatur springt auf, Testwerkzeuge fehlen) sind umgesetzt, ebenso
+   die Verbesserungsliste aus der Durchsicht (Gewicht, Vorrat, Richtwerte, Zusammenfassung, Aufteilung).
+   Auf dem Handy prüfen: Update-Ablauf (einmalig App ganz schließen, weil die alte Version noch sofort
+   umschaltet), Kopieren/Teilen der Zusammenfassung, Gewicht-Dialog.
 2. Änderungen jeweils per PR nach `main` bringen (GitHub Pages zeigt `main`).
-3. Später (laut Plan): Tagesziel, Körperdaten, Wunschtempo; optional Vorrats-Inventur.
+3. Später (laut Plan): Tagesziel und Wunschtempo (der geschätzte Verbrauch ist dafür die Grundlage);
+   optional Vorrats-Inventur.
 
 ## Offene Punkte / bekannte Grenzen
 
 - **Ungetestet:** echte Open-Food-Facts-Abfrage (aus der Cloud-Umgebung nicht erreichbar, in Tests
   simuliert), Zuordnung OFF-Kategorien → BLS-Codes mit echten Daten, echtes Handy/Kamera.
 - BLS hat **kein Selen** und keinen Abfallanteil (siehe unten). Jod fehlt bei ~900 Einträgen.
-- Portionsgrößen bei Kantinen-Gerichten sind Schätzwerte (Heuristik `defaultGrams` in `js/app.js`).
+- Portionsgrößen bei Kantinen-Gerichten sind Schätzwerte (Heuristik `defaultGrams` in `js/meal-dialog.js`).
+- DGE-Richtwerte in `js/recommend.js` sind aus dem Gedächtnis gerundet übernommen, nicht gegen die
+  aktuelle DGE-Tabelle geprüft (Netz ist in der Cloud-Umgebung gesperrt). Bei Gelegenheit abgleichen.
 
 ## Wichtige Entscheidungen (mit Grund)
 
@@ -81,11 +105,17 @@ an Claude für Ernährungstipps.
   auch nachträglich. Für Mahlzeiten ohne Angabe schätzt `withEstimates()` (js/calc.js) die Nährwerte
   pro kcal aus den angegebenen Gerichten; ab `LEARN_MIN` = 3 Angaben auch die kcal (nur wenn `auto`,
   d. h. kcal nicht von Hand geändert). Dynamisch berechnet, wirkt rückwirkend; gespeichert wird nichts davon.
+- **Aufteilung ohne Build:** ES-Module mit gegenseitigen Importen (z. B. scan ↔ product-form) sind ok,
+  solange auf oberster Ebene nur Funktionen referenziert und nicht aufgerufen werden. `ui.js` importiert
+  keine Ansicht; Neuzeichnen läuft über `hooks.refresh`.
+- **Async-Zeichnen:** erst alle Daten laden, dann `replaceChildren()` und synchron zeichnen (sonst
+  doppelte Inhalte bei schnellem Neuzeichnen, siehe `renderSeq` in stats-view.js).
 - **Backup-Import führt zusammen statt zu ersetzen** (sicherer, nichts geht verloren). Buchung gilt als
   vorhanden bei gleichem `ts|type|productId` – absichtlich ohne kcal, damit nachträglich ergänzte
   Kantinen-Mahlzeiten nicht doppelt kommen. Produkte: neueres `updatedAt` gewinnt; unveränderte
   Standard-Favoriten (`seeded`, `createdAt === updatedAt`) verlieren gegen das Backup (Handywechsel).
-  `lastBackup`/`backupNag` gehören zum Gerät und werden nicht mitgesichert.
+  `lastBackup`/`backupNag` gehören zum Gerät und werden nicht mitgesichert. Gewicht (`weights`, seit
+  Dezember 2026 im Backup, Format bleibt 1): fehlende Tage kommen dazu, bei gleichem Tag gewinnt neueres `ts`.
 - **CSV für Claude:** Komma-getrennt, Punkt als Dezimalzeichen, UTF-8 mit BOM; Weggeworfenes mit
   negativen kcal/Nährwerten (Gramm positiv). Kantine ohne Angabe enthält die Schätzung (`withEstimates`).
 - **Auswertung:** Zeitraum beginnt nie vor der ersten Buchung (leere Tage würden den Schnitt drücken).
@@ -105,19 +135,27 @@ an Claude für Ernährungstipps.
 | Datei | Inhalt |
 |---|---|
 | `index.html`, `css/app.css` | Oberfläche (4 Tabs: Scannen, Eintragen, Verlauf, Produkte; Dialoge) |
-| `js/app.js` | gesamte UI-Logik: Scan-Ablauf, Formulare, Listen, Kantinen-Dialog, Auswertung, Daten-Dialog |
+| `js/app.js` | Start, Navigation (`nav` in ui.js), `refresh()`, Ø oben, Service-Worker-Update |
+| `js/ui.js` | gemeinsame Bausteine ohne Abhängigkeiten: `$`, `fmt`, `toast`, `li`, `ask`, `nav`, `hooks.refresh` |
+| `js/scan.js`, `js/booking.js` | Kamera, `handleCode`, „Später nachsehen“; `bookPurchase/Loose/Waste`, `saveEntry` |
+| `js/product-form.js`, `js/ref-picker.js`, `js/amount.js` | Produktformular, BLS-Suche (`pickRef`), Mengen-Dialog |
+| `js/add-view.js`, `js/meal-dialog.js` | Tab „Eintragen“; Kantinen-Dialog |
+| `js/history-view.js`, `js/products-view.js` | Buchungen + Bearbeiten-Dialog; Produktliste |
+| `js/stats-view.js`, `js/weight.js` | Auswertung (Karten, Diagramme, Empfehlungen, Gewicht); Gewicht-Dialog |
+| `js/data-dialog.js` | Daten-Dialog: Backup, Import, CSV, Zusammenfassung, Testwerkzeuge |
+| `js/recommend.js`, `js/summary.js` | reine Funktionen: DGE-Richtwerte/Bewertung; Text für Claude |
 | `js/calc.js` | reine Rechenfunktionen: `profileFor`, `makeEntry`, `makeMeal`, `totals`, `withEstimates` |
 | `js/nutrients.js` | Katalog der 40 Nährwerte (Schlüssel, Name, Einheit, Gruppe, OFF-Feld) |
 | `js/refdb.js` | BLS laden, Suche mit Rangfolge (`mode`: shop/dish/all), OFF-Kategorien → BLS |
-| `js/db.js` | IndexedDB `korb`: Stores `products`, `entries`, `meta` |
-| `js/stats.js` | reine Funktionen der Auswertung: `periodStats`, `rangeFor`, `inRampUp`, Wochen/KW |
+| `js/db.js` | IndexedDB `korb` (Version 2): Stores `products`, `entries`, `meta`, `weights` |
+| `js/stats.js` | reine Funktionen: `periodStats`, `rangeFor`, `inRampUp`, Wochen/KW, `spreadEntries`, `weightTrend`, `energyEstimate` |
 | `js/demo.js` | Beispieldaten für die Testphase (`demoEntries`, reproduzierbar) |
 | `js/backup.js` | reine Funktionen: Backup bauen/prüfen (`parseBackup`), `planImport`, `toCSV`, Erinnerung |
 | `js/off.js` | Open-Food-Facts-API → Produktformat |
 | `js/scanner.js` | Kamera + Decodier-Schleife, Prüfziffer |
 | `data/bls.json` | BLS kompakt (`keys` + `[code, name, werte[], essbar?]`), ~1,8 MB |
 | `tools/gen_bls.py` | erzeugt `data/bls.json` aus `BLS_4_0_Daten_2025_DE.xlsx` (nicht im Repo; blsdb.de/download) |
-| `sw.js` | Service Worker, Cache-first. **Bei jeder Änderung an App-Dateien `VERSION` erhöhen** (aktuell v6) |
+| `sw.js` | Service Worker, Cache-first (nur eigener Cache). **Nach jeder Änderung an App-Dateien `node tools/sw-version.mjs --write`** (Fingerabdruck `HASH`, erhöht `VERSION`); der Unit-Test prüft das und ob jede `js/*.js` in `FILES` steht |
 
 **Datenmodell (Kurzform)**
 - Produkt: `{ id, kind: 'barcode'|'loose'|'meal', name, brand, grams, drainedGrams, edible (0–1),
@@ -131,12 +169,14 @@ an Claude für Ernährungstipps.
 ## Testen
 
 ```bash
-node tests/unit.mjs                 # Rechnung, BLS, Kantinen-Schätzung, Backup/CSV, Auswertung (ohne Browser)
+node tests/unit.mjs                 # Rechnung, BLS, Kantine, Backup/CSV, Auswertung, Vorrat, Gewicht, Richtwerte, sw.js
 python3 tests/make_fake_camera.py   # einmalig: Testvideo mit Barcode für die simulierte Kamera
 node tests/e2e.js                   # Browser-Test, startet eigenen Server auf Port 8765
 ```
 
 - Der Browser-Test braucht Playwright mit **vollem Chromium** (`channel: 'chromium'`); die schlanke
   Headless-Shell kann keine simulierte Kamera (`NotSupportedError`).
-- Open Food Facts wird im Test per `ctx.route(/openfoodfacts/)` simuliert.
+- Open Food Facts wird im Test per `ctx.route(/openfoodfacts/)` simuliert (offline: `route.abort`).
+- Service-Worker-Update wird unter `http://localhost:8765/?sw=1` getestet; der Testserver hängt dafür
+  `swExtra` an `sw.js` an. Rückfragen der App: Helfer `askOk(page)` statt `page.on('dialog')`.
 - Lokal ausprobieren: `python3 -m http.server 8000` → http://localhost:8000 (Service Worker nur unter HTTPS).
