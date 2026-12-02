@@ -14,7 +14,7 @@
 <body>
   <header class="topbar">
     <h1>Was im Korb lag</h1>
-    <span id="today-sum" class="today"></span>
+    <button id="today-sum" type="button" class="today" hidden></button>
     <button id="data-btn" class="secondary small-btn" aria-label="Daten und Backup">Daten</button>
   </header>
 
@@ -27,6 +27,11 @@
         <button id="cam-toggle" class="cam-btn">Kamera starten</button>
       </div>
       <p id="cam-msg" class="hint"></p>
+
+      <div id="pending-box" class="note warn" hidden>
+        <span id="pending-text"></span>
+        <button type="button" id="pending-btn" class="secondary small-btn">Jetzt nachsehen</button>
+      </div>
 
       <form id="manual-form" class="row">
         <input id="manual-code" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
@@ -179,6 +184,7 @@
       <div class="actions">
         <button type="button" id="pf-cancel" class="secondary">Abbrechen</button>
         <button type="button" id="pf-ignore" class="secondary">Ignorieren</button>
+        <button type="button" id="pf-later" class="secondary" hidden>Später nachsehen</button>
         <button type="button" id="pf-delete" class="danger">Löschen</button>
         <button type="submit" id="pf-save">Speichern</button>
       </div>
@@ -328,8 +334,21 @@
       <p class="small">„Alles zurücksetzen“ löscht auch Produkte und Favoriten, wie bei einer Neuinstallation.</p>
     </details>
     <p id="dd-version" class="small source"></p>
+    <div id="dd-update-box" class="row-buttons left" hidden>
+      <button type="button" id="dd-update">Neue Version laden</button>
+    </div>
 
     <div class="actions"><button type="button" id="dd-close">Schließen</button></div>
+  </dialog>
+
+  <!-- Rückfrage (statt confirm) -->
+  <dialog id="ask-dialog">
+    <h2 id="ask-title" tabindex="-1" autofocus></h2>
+    <p id="ask-text" class="ask-text" tabindex="-1"></p>
+    <div class="actions">
+      <button type="button" id="ask-cancel" class="secondary">Abbrechen</button>
+      <button type="button" id="ask-ok">OK</button>
+    </div>
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden>

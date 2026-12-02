@@ -4,7 +4,7 @@ import * as db from './db.js';
 import { localDate, withEstimates } from './calc.js';
 import { demoEntries } from './demo.js';
 import * as backup from './backup.js';
-import { $, fmt, toast, refresh } from './ui.js';
+import { $, fmt, nav, toast, refresh, ask, applyUpdate } from './ui.js';
 
 const dataDlg = $('#data-dialog');
 
@@ -33,6 +33,7 @@ export async function openDataDialog() {
   $('#dd-backup-share').hidden = !canShare;
   $('#dd-csv-share').hidden = !canShare;
   $('#dd-version').textContent = `App-Version: ${await appVersion()}`;
+  $('#dd-update-box').hidden = !nav.updateWorker;
   if (!dataDlg.open) dataDlg.showModal();
 }
 
@@ -73,9 +74,19 @@ async function saveBackup(viaShare) {
     const name = backup.fileName('backup', localDate());
     if (viaShare) { if (!(await share(blob, name))) return; }
     else download(blob, name);
+    // Ob ein Download wirklich angekommen ist, erfährt die App nicht. Deshalb lässt
+    // sich das Backup im Hinweis zurücknehmen; dann kommt die Erinnerung wieder.
+    const before = await db.getMeta('lastBackup');
     await db.setMeta('lastBackup', new Date().toISOString());
     await updateDataStatus();
-    toast(viaShare ? 'Backup geteilt.' : `Backup gespeichert: ${name}`);
+    if (viaShare) toast('Backup geteilt.');
+    else {
+      toast(`Backup gespeichert: ${name}`, 'Hat nicht geklappt', async () => {
+        await db.setMeta('lastBackup', before || null);
+        await updateDataStatus();
+        toast('Okay, die App erinnert weiter ans Backup.');
+      }, 10000);
+    }
   } catch (err) {
     console.error(err);
     toast('Backup fehlgeschlagen: ' + (err.message || err));
@@ -119,7 +130,7 @@ async function importBackup(file) {
       `• ${s.entriesNew} neue Buchungen` + (s.entriesSkipped ? ` (${s.entriesSkipped} schon vorhanden)` : '') + '\n' +
       `• ${s.productsNew} neue Produkte` + (s.productsUpdated ? `, ${s.productsUpdated} aktualisiert` : '') + '\n\n' +
       'Vorhandenes bleibt erhalten.';
-    if (!confirm(msg)) return;
+    if (!(await ask(msg, { ok: 'Einspielen' }))) return;
     await db.importData(plan);
     await refresh();
     await updateDataStatus();
@@ -154,7 +165,7 @@ async function appVersion() {
 
 $('#dd-demo-add').addEventListener('click', async () => {
   const all = await db.allEntries();
-  if (all.some((e) => e.demo) && !confirm('Es gibt schon Beispieldaten. Trotzdem nochmal hinzufügen?')) return;
+  if (all.some((e) => e.demo) && !(await ask('Es gibt schon Beispieldaten. Trotzdem nochmal hinzufügen?', { ok: 'Hinzufügen' }))) return;
   const demo = demoEntries();
   await db.importData({ products: [], entries: demo, meta: [] });
   await refresh();
@@ -172,19 +183,20 @@ $('#dd-demo-del').addEventListener('click', async () => {
 $('#dd-clear-entries').addEventListener('click', async () => {
   const n = (await db.allEntries()).length;
   if (!n) { toast('Keine Buchungen vorhanden.'); return; }
-  if (!confirm(`Wirklich alle ${n} Buchungen löschen? Produkte und Favoriten bleiben.`)) return;
+  if (!(await ask(`Wirklich alle ${n} Buchungen löschen? Produkte und Favoriten bleiben.`, { ok: 'Alle löschen', danger: true }))) return;
   await db.clearStores(['entries']);
   await refresh();
   await updateDataStatus();
   toast('Alle Buchungen gelöscht.');
 });
 $('#dd-clear-all').addEventListener('click', async () => {
-  if (!confirm('Wirklich ALLES löschen (Buchungen, Produkte, Favoriten, Einstellungen)? Das lässt sich nicht rückgängig machen.')) return;
+  if (!(await ask('Wirklich ALLES löschen (Buchungen, Produkte, Favoriten, Einstellungen)? Das lässt sich nicht rückgängig machen.', { ok: 'Alles löschen', danger: true }))) return;
   await db.clearStores(['entries', 'products', 'meta']);
   location.reload();
 });
 
 $('#data-btn').addEventListener('click', openDataDialog);
+$('#dd-update').addEventListener('click', applyUpdate);
 $('#dd-close').addEventListener('click', () => dataDlg.close());
 $('#dd-backup').addEventListener('click', () => saveBackup(false));
 $('#dd-backup-share').addEventListener('click', () => saveBackup(true));

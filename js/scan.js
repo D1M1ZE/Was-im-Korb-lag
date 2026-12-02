@@ -3,9 +3,10 @@
 import * as db from './db.js';
 import * as scanner from './scanner.js';
 import { lookup } from './off.js';
+import { localDate } from './calc.js';
 import { bookPurchase } from './booking.js';
 import { openProductForm } from './product-form.js';
-import { $, nav, toast, hideToast, beep, anyDialogOpen } from './ui.js';
+import { $, fmt, nav, toast, hideToast, beep, anyDialogOpen, ask, refresh } from './ui.js';
 
 // ================================================================ Kamera
 
@@ -147,9 +148,73 @@ $('#manual-form').addEventListener('submit', async (e) => {
   if (!code) return;
   if (!/^\d+$/.test(code)) { toast('Barcode besteht nur aus Ziffern.'); return; }
   if (!scanner.validChecksum(code) && !(await db.getProduct(code))) {
-    if (!confirm('Die Prüfziffer passt nicht. Vertippt? Trotzdem fortfahren?')) return;
+    if (!(await ask('Die Prüfziffer passt nicht. Vertippt? Trotzdem fortfahren?', { ok: 'Trotzdem', cancel: 'Korrigieren' }))) return;
   }
   input.value = '';
   input.blur();
   handleCode(code);
+});
+
+// ================================================================ Später nachsehen
+
+// Barcodes, die ohne Verbindung gescannt wurden: [{ code, ts }] in meta 'pending'.
+// Gebucht wird später mit dem ursprünglichen Zeitpunkt.
+async function pendingList() {
+  return (await db.getMeta('pending')) || [];
+}
+
+export async function rememberLater(code) {
+  const list = await pendingList();
+  list.push({ code, ts: new Date().toISOString() });
+  await db.setMeta('pending', list);
+  refresh();
+}
+
+async function dropPending(item) {
+  const list = (await pendingList()).filter((x) => !(x.code === item.code && x.ts === item.ts));
+  await db.setMeta('pending', list);
+}
+
+export async function renderPending() {
+  const list = await pendingList();
+  $('#pending-box').hidden = !list.length;
+  if (list.length) {
+    $('#pending-text').textContent = list.length === 1
+      ? `1 Barcode vom ${new Date(list[0].ts).toLocaleDateString('de-DE')} wartet aufs Nachsehen.`
+      : `${fmt(list.length)} Barcodes warten aufs Nachsehen.`;
+  }
+  return list;
+}
+
+// Arbeitet die Liste der Reihe nach ab. Bekannte Produkte werden direkt gebucht,
+// unbekannte im Produktformular geprüft. Abbrechen hält an, der Rest bleibt gemerkt.
+async function processPending() {
+  const list = await pendingList();
+  if (!list.length) return;
+  const item = list[0];
+  const known = await db.getProduct(item.code);
+  if (known) {
+    await dropPending(item);
+    if (!known.ignored) await bookPurchase(known, new Date(item.ts));
+    return processPending();
+  }
+  toast('Suche bei Open Food Facts …', null, null, 15000);
+  const res = await lookup(item.code);
+  hideToast();
+  if (res.status === 'offline') { toast('Immer noch keine Verbindung. Später nochmal versuchen.'); return; }
+  const { data, note } = formDataFor(item.code, res);
+  note.text = `Gescannt am ${new Date(item.ts).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}` +
+    (localDate(new Date(item.ts)) === localDate() ? '' : ', wird für diesen Tag gebucht') + '. ' + note.text;
+  openProductForm(data, 'new', note, async () => {
+    await dropPending(item);
+    refresh();
+    processPending();
+  }, { bookAt: new Date(item.ts) });
+}
+
+$('#pending-btn').addEventListener('click', processPending);
+
+window.addEventListener('online', async () => {
+  const list = await pendingList();
+  if (list.length) toast(`Wieder online: ${list.length} vorgemerkte(r) Barcode(s).`, 'Nachsehen', processPending, 15000);
 });

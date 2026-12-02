@@ -2,7 +2,7 @@
 
 import * as db from './db.js';
 import * as refdb from './refdb.js';
-import { kcalFor, mealProfiles, learnedKcal } from './calc.js';
+import { kcalFor, mealProfiles, learnedKcal, effectiveGrams } from './calc.js';
 import { profileOf, bookLoose, lastPurchase, wasteProfile, bookWaste } from './booking.js';
 import { askAmount } from './amount.js';
 import { openProductForm } from './product-form.js';
@@ -167,13 +167,20 @@ export async function renderWaste() {
 
 async function chooseWaste(product) {
   const w = await wasteProfile(product);
+  // Mehr wegwerfen als gekauft ist fast immer ein Tippfehler (z. B. 2500 statt 250)
+  const bought = w.lastGrams || effectiveGrams(product) || null;
+  const tooMuch = (g) => bought && g > bought;
   askAmount({
     title: `Weggeworfen: ${product.name}`,
-    info: `Restgewicht in Gramm. Essbarer Anteil ${fmt(w.edible * 100)} %.`,
+    info: `Restgewicht in Gramm. Essbarer Anteil ${fmt(w.edible * 100)} %.` +
+      (bought ? ` Gekauft: ${fmt(bought)} g.` : ''),
     valueLabel: 'Restgewicht (g)',
     value: '',
     edible: null,
-    preview: (g) => g ? `− ${fmt(kcalFor(g, w.edible, w.per100.kcal || 0))} kcal` : '',
+    preview: (g) => g ? `− ${fmt(kcalFor(g, w.edible, w.per100.kcal || 0))} kcal` +
+      (tooMuch(g) ? ` · mehr als gekauft (${fmt(bought)} g)!` : '') : '',
+    check: (g) => tooMuch(g)
+      ? `${fmt(g)} g ist mehr, als du gekauft hast (${fmt(bought)} g). Vertippt?` : null,
     ok: async (g) => {
       await bookWaste(product, g);
       $('#waste-search').value = '';

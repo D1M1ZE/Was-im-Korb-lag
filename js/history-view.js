@@ -3,7 +3,7 @@
 import * as db from './db.js';
 import { sign, localDate, amountsFor, round1, withEstimates } from './calc.js';
 import { openMealForEntry } from './meal-dialog.js';
-import { $, fmt, li, emptyLi, toast, refresh, toLocalInput, whenFrom } from './ui.js';
+import { $, fmt, li, emptyLi, toast, refresh, toLocalInput, whenFrom, ask } from './ui.js';
 
 function entrySub(e, withDate) {
   const d = new Date(e.ts);
@@ -37,7 +37,7 @@ function entryLi(e, withDate) {
 }
 
 async function deleteEntryAsk(e) {
-  if (!confirm(`Buchung „${e.snap.name}" löschen?`)) return;
+  if (!(await ask(`Buchung „${e.snap.name}" löschen?`, { ok: 'Löschen', danger: true }))) return;
   await db.deleteEntry(e.id);
   refresh();
 }
@@ -109,7 +109,7 @@ edForm.addEventListener('submit', async (ev) => {
 $('#ed-cancel').addEventListener('click', () => { edDlg.close(); edEntry = null; });
 $('#ed-delete').addEventListener('click', async () => {
   const e = edEntry;
-  if (!e || !confirm(`Buchung „${e.snap.name}" vom ${new Date(e.ts).toLocaleDateString('de-DE')} löschen?`)) return;
+  if (!e || !(await ask(`Buchung „${e.snap.name}" vom ${new Date(e.ts).toLocaleDateString('de-DE')} löschen?`, { ok: 'Löschen', danger: true }))) return;
   edDlg.close();
   edEntry = null;
   await db.deleteEntry(e.id);

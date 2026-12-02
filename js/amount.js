@@ -1,6 +1,6 @@
 // Dialog: Menge eingeben (ohne Barcode, weggeworfen).
 
-import { $ } from './ui.js';
+import { $, ask } from './ui.js';
 
 const amDlg = $('#amount-dialog');
 const amForm = $('#amount-form');
@@ -38,6 +38,9 @@ amForm.addEventListener('submit', async (e) => {
   const ed = $('#am-edible-label').hidden ? null
     : Math.min(Math.max(Number(amForm.elements.ediblePct.value) || 100, 1), 100) / 100;
   const h = amHandler;
+  // Rückfrage bei auffälligen Werten; „Abbrechen“ lässt den Dialog offen
+  const warn = h && h.check ? h.check(v) : null;
+  if (warn && !(await ask(warn, { ok: 'Trotzdem buchen', cancel: 'Ändern' }))) return;
   amDlg.close();
   amHandler = null;
   if (h) await h.ok(v, ed);

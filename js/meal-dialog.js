@@ -5,7 +5,7 @@ import * as refdb from './refdb.js';
 import { kcalFor, makeMeal, mealProfiles, learnedKcal, LEARN_MIN } from './calc.js';
 import { saveEntry } from './booking.js';
 import { pickRef } from './ref-picker.js';
-import { $, fmt, toast, refresh, toLocalInput, whenFrom } from './ui.js';
+import { $, fmt, toast, refresh, toLocalInput, whenFrom, ask } from './ui.js';
 
 const mlDlg = $('#meal-dialog');
 const mlForm = $('#meal-form');
@@ -177,7 +177,7 @@ mlForm.addEventListener('submit', async (e) => {
 $('#ml-cancel').addEventListener('click', () => { mlDlg.close(); ml = null; });
 $('#ml-delete').addEventListener('click', async () => {
   const e = ml && ml.entry;
-  if (!e || !confirm(`Buchung „${e.snap.name}" vom ${new Date(e.ts).toLocaleDateString('de-DE')} löschen?`)) return;
+  if (!e || !(await ask(`Buchung „${e.snap.name}" vom ${new Date(e.ts).toLocaleDateString('de-DE')} löschen?`, { ok: 'Löschen', danger: true }))) return;
   mlDlg.close();
   ml = null;
   await db.deleteEntry(e.id);

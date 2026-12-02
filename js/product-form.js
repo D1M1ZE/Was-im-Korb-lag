@@ -6,8 +6,8 @@ import { parseMultipack } from './calc.js';
 import { NUTRIENTS, LABEL_KEYS, fmtAmount } from './nutrients.js';
 import { bookPurchase } from './booking.js';
 import { pickRef } from './ref-picker.js';
-import { scanCooldown } from './scan.js';
-import { $, fmt, toast, refresh } from './ui.js';
+import { scanCooldown, rememberLater } from './scan.js';
+import { $, fmt, toast, refresh, ask } from './ui.js';
 
 const dlg = $('#product-dialog');
 const form = $('#product-form');
@@ -15,6 +15,7 @@ let formProduct = null;
 let formMode = 'new';
 let formRef = null;      // aktuell gewähltes Referenz-Lebensmittel (Objekt)
 let formOnSaved = null;  // Callback nach dem Speichern
+let formOpts = {};       // { bookAt: Date } – Buchungszeit (vorgemerkte Barcodes)
 
 // Nährwertfelder einmalig erzeugen
 (function buildNutrientFields() {
@@ -91,12 +92,14 @@ form.elements.name.addEventListener('input', () => {
   suggestTimer = setTimeout(updateSuggestion, 250);
 });
 
-// product: Produktdaten; mode: 'new' | 'edit'; note: { text, warn } oder null;
-// onSaved(p): nach dem Speichern
-export async function openProductForm(product, mode, note, onSaved) {
+// product: Produktdaten; mode: 'new' | 'edit'; note: { text, warn, offline } oder null;
+// onSaved(p): nach dem Speichern (auch nach „Ignorieren“);
+// opts.bookAt: Zeitpunkt der Buchung, wenn nicht jetzt
+export async function openProductForm(product, mode, note, onSaved, opts = {}) {
   formProduct = { ...product, per100: { ...(product.per100 || {}) } };
   formMode = mode;
   formOnSaved = onSaved || null;
+  formOpts = opts;
   form.reset();
   const kind = formProduct.kind || 'barcode';
 
@@ -165,6 +168,7 @@ export async function openProductForm(product, mode, note, onSaved) {
   }
 
   $('#pf-ignore').hidden = !(mode === 'new' && kind === 'barcode');
+  $('#pf-later').hidden = !(note && note.offline && mode === 'new' && kind === 'barcode');
   $('#pf-delete').hidden = mode !== 'edit';
   $('#pf-ignored-row').hidden = !(mode === 'edit' && kind === 'barcode');
   $('#pf-save').textContent = mode === 'new' && kind === 'barcode' ? 'Speichern & buchen' : 'Speichern';
@@ -222,7 +226,7 @@ form.addEventListener('submit', async (e) => {
   const mode = formMode;
   const onSaved = formOnSaved;
   closeForm();
-  if (mode === 'new' && p.kind === 'barcode') await bookPurchase(p);
+  if (mode === 'new' && p.kind === 'barcode') await bookPurchase(p, formOpts.bookAt || new Date());
   else toast(`${p.name} gespeichert`);
   refresh();
   if (onSaved) onSaved(p);
@@ -235,13 +239,23 @@ $('#pf-ignore').addEventListener('click', async () => {
   p.ignored = true;
   if (!p.name) p.name = p.barcode ? `Unbekannt (${p.barcode})` : 'Unbekannt';
   await db.putProduct(p);
+  const onSaved = formOnSaved;
   closeForm();
   toast(`${p.name} wird künftig ignoriert`);
   refresh();
+  if (onSaved) onSaved(p);
+});
+
+// Ohne Verbindung: Barcode mit Zeitpunkt merken, Daten später nachsehen
+$('#pf-later').addEventListener('click', async () => {
+  const code = formProduct.barcode;
+  closeForm();
+  await rememberLater(code);
+  toast('Vorgemerkt. Sobald du wieder Netz hast, kannst du es im Tab „Scannen“ nachsehen.');
 });
 
 $('#pf-delete').addEventListener('click', async () => {
-  if (!confirm('Aus der Liste löschen? Bisherige Buchungen bleiben erhalten.')) return;
+  if (!(await ask('Aus der Liste löschen? Bisherige Buchungen bleiben erhalten.', { ok: 'Löschen', danger: true }))) return;
   await db.deleteProduct(formProduct.id);
   closeForm();
   toast('Gelöscht');

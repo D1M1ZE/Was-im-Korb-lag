@@ -11,7 +11,14 @@ export const dLong = (s) => new Date(s + 'T12:00:00').toLocaleDateString('de-DE'
 export const pct = (x) => `${fmt(x * 100)} %`;
 
 // Welche Ansicht gerade offen ist (wird von app.js gesetzt)
-export const nav = { view: 'scan', seg: 'loose', hseg: 'days' };
+export const nav = { view: 'scan', seg: 'loose', hseg: 'days', updateWorker: null, updateRequested: false };
+
+// Wartende neue Version aktivieren; die Seite lädt dann neu (siehe app.js)
+export function applyUpdate() {
+  if (!nav.updateWorker) return;
+  nav.updateRequested = true;
+  nav.updateWorker.postMessage('skipWaiting');
+}
 
 // app.js trägt hier ein, was nach einer Änderung neu gezeichnet wird.
 export const hooks = { refresh: async () => {} };
@@ -48,6 +55,11 @@ export function whenFrom(input, base) {
 let toastTimer = null;
 
 export function toast(text, actionLabel, action, ms = 5000) {
+  // Bei offenem Dialog wäre der Hinweis dahinter und nicht antippbar,
+  // deshalb in den obersten offenen Dialog verschieben.
+  const box = $('#toast');
+  const host = [...document.querySelectorAll('dialog[open]')].pop() || document.body;
+  if (box.parentNode !== host) host.appendChild(box);
   $('#toast-text').textContent = text;
   const btn = $('#toast-action');
   btn.textContent = actionLabel || '';
@@ -122,4 +134,33 @@ export function li({ name, sub, right, rightClass, badge, badgeClass, onClick, o
     row.addEventListener('click', onClick);
   }
   return row;
+}
+
+// ---------------------------------------------------------------- Rückfrage
+
+// Eigener Dialog statt confirm(): passt zum Aussehen der App.
+// ask('Wirklich löschen?', { ok: 'Löschen', danger: true }) → Promise<boolean>
+export function ask(text, { ok = 'OK', cancel = 'Abbrechen', danger = false, title = '' } = {}) {
+  const dlg = $('#ask-dialog');
+  $('#ask-title').textContent = title;
+  $('#ask-title').hidden = !title;
+  $('#ask-text').textContent = text;
+  const okBtn = $('#ask-ok');
+  const cancelBtn = $('#ask-cancel');
+  okBtn.textContent = ok;
+  okBtn.className = danger ? 'danger-fill' : '';
+  cancelBtn.textContent = cancel;
+  return new Promise((resolve) => {
+    const done = (v) => {
+      okBtn.onclick = null;
+      cancelBtn.onclick = null;
+      dlg.oncancel = null;
+      if (dlg.open) dlg.close();
+      resolve(v);
+    };
+    okBtn.onclick = () => done(true);
+    cancelBtn.onclick = () => done(false);
+    dlg.oncancel = (e) => { e.preventDefault(); done(false); };
+    dlg.showModal();
+  });
 }
