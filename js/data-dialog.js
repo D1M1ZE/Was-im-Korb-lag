@@ -4,6 +4,8 @@ import * as db from './db.js';
 import { localDate, withEstimates } from './calc.js';
 import { demoEntries } from './demo.js';
 import * as backup from './backup.js';
+import * as stats from './stats.js';
+import { buildSummary } from './summary.js';
 import { $, fmt, nav, toast, refresh, ask, applyUpdate } from './ui.js';
 
 const dataDlg = $('#data-dialog');
@@ -32,6 +34,8 @@ export async function openDataDialog() {
   const canShare = !!(navigator.canShare && navigator.canShare({ files: [new File(['x'], 'x.csv', { type: 'text/csv' })] }));
   $('#dd-backup-share').hidden = !canShare;
   $('#dd-csv-share').hidden = !canShare;
+  $('#dd-sum-share').hidden = !navigator.share;
+  $('#dd-sex').value = (await db.getMeta('sex')) || '';
   $('#dd-version').textContent = `App-Version: ${await appVersion()}`;
   $('#dd-update-box').hidden = !nav.updateWorker;
   if (!dataDlg.open) dataDlg.showModal();
@@ -90,6 +94,54 @@ async function saveBackup(viaShare) {
   } catch (err) {
     console.error(err);
     toast('Backup fehlgeschlagen: ' + (err.message || err));
+  }
+}
+
+// ================================================================ Zusammenfassung für Claude
+
+async function summaryText() {
+  const all = stats.spreadEntries(withEstimates(await db.allEntries()));
+  if (!all.length) return null;
+  const firstDate = all.map((e) => e.date).sort()[0];
+  const { from, to } = stats.rangeFor(Number($('#dd-range').value), firstDate, localDate());
+  const [weights, sex] = await Promise.all([db.allWeights(), db.getMeta('sex')]);
+  return buildSummary({ entries: all, weights, from, to, firstDate, sex });
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (_) {
+    // Ältere Browser: über ein unsichtbares Textfeld
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;opacity:0';
+    dataDlg.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  }
+}
+
+async function exportSummary(how) {
+  try {
+    const text = await summaryText();
+    if (!text) { toast('Noch keine Buchungen.'); return; }
+    if (how === 'copy') {
+      toast((await copyText(text)) ? 'Kopiert. Jetzt in die Claude-App einfügen.' : 'Kopieren ging nicht. Bitte „Als Datei“ nehmen.');
+    } else if (how === 'share') {
+      try { await navigator.share({ title: 'Meine Ernährungsdaten', text }); }
+      catch (err) { if (!err || err.name !== 'AbortError') throw err; }
+    } else {
+      const name = backup.fileName('zusammenfassung', localDate(), 'md');
+      download(new Blob([text], { type: 'text/markdown' }), name);
+      toast(`Gespeichert: ${name}`);
+    }
+  } catch (err) {
+    console.error(err);
+    toast('Export fehlgeschlagen: ' + (err.message || err));
   }
 }
 
@@ -201,6 +253,10 @@ $('#dd-update').addEventListener('click', applyUpdate);
 $('#dd-close').addEventListener('click', () => dataDlg.close());
 $('#dd-backup').addEventListener('click', () => saveBackup(false));
 $('#dd-backup-share').addEventListener('click', () => saveBackup(true));
+$('#dd-sum-copy').addEventListener('click', () => exportSummary('copy'));
+$('#dd-sum-share').addEventListener('click', () => exportSummary('share'));
+$('#dd-sum-save').addEventListener('click', () => exportSummary('save'));
+$('#dd-sex').addEventListener('change', async (e) => { await db.setMeta('sex', e.target.value || null); refresh(); });
 $('#dd-csv').addEventListener('click', () => exportCSV(false));
 $('#dd-csv-share').addEventListener('click', () => exportCSV(true));
 $('#dd-import').addEventListener('click', () => $('#dd-file').click());

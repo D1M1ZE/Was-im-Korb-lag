@@ -261,7 +261,7 @@ const askOk = async (pg) => {
   await p3.dispatchEvent('#st-from', 'change');
   await p3.waitForTimeout(300);
   ok((await p3.textContent('.st-period')).includes('14 Tage'), 'Eigener Zeitraum: ' + await p3.textContent('.st-period'));
-  await p3.selectOption('#stats select', 'protein');
+  await p3.selectOption('#stats select.nutr-select', 'protein');
   await p3.waitForTimeout(200);
   ok((await p3.textContent('#stats')).includes('g/Tag'), 'Nährwert pro Woche wählbar');
   await p3.screenshot({ path: `${S}/s4-stats-custom.png`, fullPage: true });
@@ -334,6 +334,30 @@ const askOk = async (pg) => {
   const withDemo = await n4();
   ok(withDemo > 40, `Beispieldaten: ${withDemo - 1} Buchungen`);
   await p4.screenshot({ path: `${S}/s5-dev.png` });
+  // Zusammenfassung für Claude mit Beispieldaten
+  await p4.selectOption('#dd-sex', 'm');
+  await p4.selectOption('#dd-range', '28');
+  const [sumDl] = await Promise.all([p4.waitForEvent('download'), p4.click('#dd-sum-save')]);
+  await sumDl.saveAs(`${S}/zusammenfassung.md`);
+  const sumTxt = fs.readFileSync(`${S}/zusammenfassung.md`, 'utf8');
+  ok(/^korb-zusammenfassung-.*\.md$/.test(sumDl.suggestedFilename()) && sumTxt.includes('Ich möchte abnehmen') &&
+    sumTxt.includes('Top-Produkte') && sumTxt.includes('| Ballaststoffe |'), `Zusammenfassung ${sumDl.suggestedFilename()}: ${sumTxt.length} Zeichen`);
+  await p4.click('#dd-sum-copy');
+  await p4.waitForFunction(() => /^Kop/.test(document.querySelector('#toast-text').textContent), null, { timeout: 5000 }).catch(() => {});
+  ok((await p4.textContent('#toast-text')).startsWith('Kop'), 'Kopieren: ' + await p4.textContent('#toast-text'));
+  await p4.click('#dd-close');
+  await p4.click('[data-view=history]');
+  await p4.click('[data-hseg=stats]');
+  await p4.waitForSelector('#stats .tile');
+  const rTxt = await p4.textContent('#stats');
+  ok(rTxt.includes('Im Vergleich zu Empfehlungen') && rTxt.includes('Ballaststoffe') && rTxt.includes('höchstens 6 g'), 'Auswertung: Vergleich mit Richtwerten (Männer)');
+  await p4.locator('#stats .st-card:has(h3:has-text("Empfehlungen"))').screenshot({ path: `${S}/s6-recommend.png` });
+  await p4.click('.st-all');
+  await p4.waitForSelector('#nutr-dialog[open]');
+  ok((await p4.textContent('#nutr-body')).includes('≥ 30'), 'Nährwert-Übersicht mit Richtwert-Spalte');
+  await p4.click('#nutr-close');
+  await p4.click('#data-btn');
+  await p4.evaluate(() => { document.querySelector('#dd-dev').open = true; });
   await p4.click('#dd-demo-del');
   await p4.waitForTimeout(300);
   ok((await n4()) === 1, 'Beispieldaten entfernt, eigene Buchung bleibt');

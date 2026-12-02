@@ -301,18 +301,34 @@
     </div>
 
     <h3 class="sub-head">Für Claude</h3>
-    <p class="small">Tabelle (CSV) mit einer Zeile pro Buchung: Datum, Produkt, Gramm, essbarer Anteil, kcal und
-      alle Nährwerte. Weggeworfenes steht mit Minus drin, alles lässt sich also einfach zusammenzählen.</p>
-    <label>Zeitraum
-      <select id="dd-range">
-        <option value="28" selected>Letzte 28 Tage</option>
-        <option value="90">Letzte 90 Tage</option>
-        <option value="0">Alles</option>
-      </select>
-    </label>
+    <p class="small"><strong>Zusammenfassung:</strong> ein Text mit einer Bitte um Tipps, deinen Kennzahlen,
+      Top-Produkten, Gewicht und Nährstoffen im Vergleich zu Richtwerten. In die Claude-App einfügen oder teilen.</p>
+    <div class="grid2">
+      <label>Zeitraum
+        <select id="dd-range">
+          <option value="28" selected>Letzte 28 Tage</option>
+          <option value="90">Letzte 90 Tage</option>
+          <option value="0">Alles</option>
+        </select>
+      </label>
+      <label>Richtwerte für
+        <select id="dd-sex" class="sex-select">
+          <option value="">bitte wählen</option>
+          <option value="f">Frauen</option>
+          <option value="m">Männer</option>
+        </select>
+      </label>
+    </div>
     <div class="row-buttons left">
-      <button type="button" id="dd-csv">CSV speichern</button>
-      <button type="button" id="dd-csv-share" class="secondary" hidden>Teilen …</button>
+      <button type="button" id="dd-sum-copy">Zusammenfassung kopieren</button>
+      <button type="button" id="dd-sum-share" class="secondary" hidden>Teilen …</button>
+      <button type="button" id="dd-sum-save" class="secondary">Als Datei</button>
+    </div>
+    <p class="small"><strong>Alle Buchungen (CSV):</strong> eine Zeile pro Buchung mit Datum, Produkt, Gramm,
+      essbarem Anteil, kcal und allen Nährwerten. Weggeworfenes steht mit Minus drin. Für genaue Nachfragen.</p>
+    <div class="row-buttons left">
+      <button type="button" id="dd-csv" class="secondary">CSV speichern</button>
+      <button type="button" id="dd-csv-share" class="secondary" hidden>CSV teilen …</button>
     </div>
 
     <h3 class="sub-head">Backup einspielen</h3>

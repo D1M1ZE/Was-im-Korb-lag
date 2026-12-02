@@ -195,6 +195,6 @@ export function backupDue(lastBackup, firstEntryTs, now = new Date()) {
 }
 
 // Dateiname mit Datum, z. B. korb-backup-2026-11-29.json
-export function fileName(kind, date) {
-  return `korb-${kind}-${date}.${kind === 'backup' ? 'json' : 'csv'}`;
+export function fileName(kind, date, ext) {
+  return `korb-${kind}-${date}.${ext || (kind === 'backup' ? 'json' : 'csv')}`;
 }

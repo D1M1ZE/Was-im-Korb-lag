@@ -156,3 +156,19 @@ const pw = B.planImport(bkW, { entries: [], products: [], meta: [], weights: [{ 
 ok(bkW.weights.length === 1 && pw.weights.length === 0 && B.planImport(bkW, { entries: [], products: [], meta: [] }).summary.weightsNew === 1,
   'Gewicht im Backup; beim Einspielen gewinnt der neuere Wert');
 ok(B.parseBackup(JSON.stringify({ ...bk, weights: undefined })).weights.length === 0, 'altes Backup ohne Gewicht geht');
+
+// Richtwerte und Zusammenfassung für Claude
+const R = await import('../js/recommend.js');
+ok(R.compare('fiber', 18, 'm', 2000).status === 'low' && R.compare('salt', 8, 'f', 2000).status === 'high' && R.compare('protein', 60, 'm', 2000).status === 'ok',
+  'Richtwerte: 18 g Ballaststoffe zu wenig, 8 g Salz zu viel, 60 g Eiweiß passt');
+ok(Math.abs(R.target('satFat', 'm', 2700) - 30) < 1e-9 && R.target('iron', 'f') === 16 && R.compare('fiber', 18, undefined, 2000) === null,
+  'gesättigte Fette 10 % von 2700 kcal = 30 g; Eisen Frauen 16 mg; ohne Geschlecht kein Vergleich');
+const Su = await import('../js/summary.js');
+const sumEntries = St.spreadEntries(C.withEstimates([...es, { ...e1, date: '2026-11-26', ts: '2026-11-26T11:00:00.000Z' }]));
+const txt = Su.buildSummary({ entries: sumEntries, weights: wts, from: '2026-11-23', to: '2026-12-02', firstDate: '2026-11-23', sex: 'm' });
+ok(txt.startsWith('# Meine Ernährungsdaten') && txt.includes('Ich möchte abnehmen') && txt.includes('**'), 'Zusammenfassung beginnt mit der Bitte');
+ok(/1\. Chips: 200 kcal pro Tag/.test(txt) && txt.includes('Alkohol') && txt.includes('Achtung: Ich erfasse erst seit'), 'Top-Produkte (kcal pro Tag), Alkohol, Anlauf-Hinweis');
+ok(/\| Salz \| [\d,]+ g \| höchstens 6 g \|/.test(txt) && txt.includes('für Männer'), 'Nährstoff-Tabelle mit Richtwerten');
+ok(txt.includes('## Gewicht') && txt.includes('Auswärts essen'), 'Gewicht und Auswärts-Abschnitt');
+ok(R.compare('zinc', 1.4, 'm', 2000, 0.07).status === 'unsure' && R.compare('protein', 50, 'm', 2000, 0.8).status === 'ok' &&
+  Math.abs(R.compare('protein', 50, 'm', 2000, 0.8).projected - 62.5) < 1e-9, 'wenig erfasst: keine Bewertung; 80 % erfasst: hochgerechnet');

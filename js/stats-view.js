@@ -5,6 +5,7 @@ import { localDate, totals, withEstimates } from './calc.js';
 import { NUTRIENTS, GROUPS, GROUP_LABELS, fmtAmount } from './nutrients.js';
 import * as stats from './stats.js';
 import { openWeight } from './weight.js';
+import { REF, KEY_REFS, compare, targetText, STATUS_TEXT, SOURCE } from './recommend.js';
 import { $, fmt, el, li, toast, dShort, dLong, pct } from './ui.js';
 
 let stDays = 28;          // 0 = gesamt, 'custom' = eigener Zeitraum
@@ -103,9 +104,14 @@ function currentRange(firstDate) {
 
 // ================================================================ Auswertung
 
+let renderSeq = 0;
 export async function renderStats() {
   const box = $('#stats');
-  const all = stats.spreadEntries(withEstimates(await db.allEntries()));
+  // Erst alle Daten laden, dann zeichnen; ein neuerer Aufruf gewinnt
+  const seq = ++renderSeq;
+  const [raw, wRaw, sex] = await Promise.all([db.allEntries(), db.allWeights(), db.getMeta('sex')]);
+  if (seq !== renderSeq) return;
+  const all = stats.spreadEntries(withEstimates(raw));
   box.replaceChildren();
   if (!all.length) {
     box.appendChild(el('p', 'empty', 'Noch keine Buchungen. Die Auswertung erscheint nach dem ersten Einkauf.'));
@@ -143,7 +149,7 @@ export async function renderStats() {
   box.appendChild(el('p', 'small', `Zusammensetzung (kcal): ${parts.join(' · ')}`));
 
   // Gewicht
-  const weights = (await db.allWeights()).sort((a, b) => a.date.localeCompare(b.date));
+  const weights = wRaw.sort((a, b) => a.date.localeCompare(b.date));
   weightSection(box, all, weights, from, to, firstDate);
 
   // kcal pro Woche
@@ -199,6 +205,9 @@ export async function renderStats() {
     }
   }
 
+  // Empfehlungen
+  recommendSection(box, s, sex);
+
   // Nährwerte pro Woche
   const nw = section(box, 'Nährwerte pro Woche', 'Durchschnitt pro Tag in der Woche.');
   const avail = NUTRIENTS.filter((n) => n.key !== 'kcal' && s.nutrients.sum[n.key] != null);
@@ -206,7 +215,7 @@ export async function renderStats() {
     nw.appendChild(el('p', 'small', 'Keine Nährwerte im Zeitraum.'));
   } else {
     if (!avail.some((n) => n.key === stNutrient)) stNutrient = avail[0].key;
-    const sel = el('select');
+    const sel = el('select', 'nutr-select');
     sel.setAttribute('aria-label', 'Nährwert wählen');
     for (const g of GROUPS) {
       const og = document.createElement('optgroup');
@@ -237,6 +246,48 @@ export async function renderStats() {
     b.addEventListener('click', () => showNutrients(from, to));
     nw.appendChild(b);
   }
+}
+
+// ================================================================ Empfehlungen
+
+// Auswahl „Richtwerte für Frauen/Männer“, gespeichert in meta 'sex'
+function sexSelect(sex, onChange) {
+  const sel = el('select', 'sex-select');
+  sel.setAttribute('aria-label', 'Richtwerte für');
+  for (const [v, t] of [['', 'Richtwerte für: bitte wählen'], ['f', 'Richtwerte für Frauen'], ['m', 'Richtwerte für Männer']]) {
+    const o = el('option', null, t);
+    o.value = v;
+    o.selected = (sex || '') === v;
+    sel.appendChild(o);
+  }
+  sel.addEventListener('change', async () => { await db.setMeta('sex', sel.value || null); onChange(); });
+  return sel;
+}
+
+function recommendSection(box, s, sex) {
+  const sec = section(box, 'Im Vergleich zu Empfehlungen', `Ø pro Tag im Zeitraum. ${SOURCE}.`);
+  sec.appendChild(sexSelect(sex, renderStats));
+  let shown = 0;
+  for (const key of KEY_REFS) {
+    const n = NUTRIENTS.find((x) => x.key === key);
+    if (s.nutrients.sum[key] == null) continue;
+    const v = s.nutrients.sum[key] / s.nDays;
+    const c = compare(key, v, sex, s.avg, s.nutrients.coverage[key] || 0);
+    if (!c) continue;
+    const cov = Math.round((s.nutrients.coverage[key] || 0) * 100);
+    sec.appendChild(hbar({
+      label: n.label.replace(/^davon /, ''),
+      sub: `· ${STATUS_TEXT[c.status]}${cov < 95 ? ` · erfasst ${cov} %` : ''}`,
+      value: v, max: c.target, text: `${fmtAmount(v)} / ${targetText(c, n.unit, fmtAmount)}`,
+      cls: c.status === 'low' || c.status === 'high' ? 'warn' : '',
+    }));
+    shown++;
+  }
+  if (!sex) sec.appendChild(el('p', 'small', 'Für Eiweiß, Ballaststoffe, Salz und Vitamine oben wählen, für wen die Richtwerte gelten sollen.'));
+  else if (!shown) sec.appendChild(el('p', 'small', 'Noch keine Nährwerte im Zeitraum.'));
+  sec.appendChild(el('p', 'small', 'Bei „erfasst“ unter 100 % rechnet die Bewertung hoch, unter 50 % bewertet sie nicht. ' +
+    'Zucker: Der Richtwert gilt für zugesetzten Zucker, die Zahl enthält auch Obst- und Milchzucker. ' +
+    'Vitamine und Mineralstoffe: „Alle Nährwerte“ unten.'));
 }
 
 // ================================================================ Gewicht
@@ -347,6 +398,8 @@ async function showNutrients(from, to) {
   const entries = all.filter((e) => e.date >= from && e.date <= to);
   const nDays = stats.dateRange(from, to).length;
   const t = totals(entries);
+  const sex = await db.getMeta('sex');
+  const kcalAvg = (t.sum.kcal || 0) / nDays;
 
   $('#nutr-title').textContent = 'Nährwerte pro Tag';
   $('#nutr-info').textContent =
@@ -354,7 +407,9 @@ async function showNutrients(from, to) {
     'Gekauft minus weggeworfen, plus auswärts. „Erfasst“ = Anteil der kcal, für die der Wert bekannt ist.' +
     (entries.some((e) => e.estimated)
       ? ` ${entries.filter((e) => e.estimated).length} Mahlzeit(en) auswärts ohne Angabe sind aus deinen angegebenen Gerichten geschätzt.`
-      : '');
+      : '') +
+    (sex ? ` Richtwerte (≥ mindestens, ≤ höchstens) für ${sex === 'f' ? 'Frauen' : 'Männer'}: ${SOURCE}.`
+      : ' Für Richtwerte in der Auswertung „Frauen“ oder „Männer“ wählen.');
 
   const body = $('#nutr-body');
   body.replaceChildren();
@@ -363,7 +418,7 @@ async function showNutrients(from, to) {
   for (const g of GROUPS) {
     const th = table.insertRow();
     const c = document.createElement('th');
-    c.colSpan = 3;
+    c.colSpan = 4;
     c.textContent = GROUP_LABELS[g];
     th.appendChild(c);
     for (const n of NUTRIENTS.filter((x) => x.group === g)) {
@@ -373,6 +428,10 @@ async function showNutrients(from, to) {
       const v = r.insertCell();
       v.className = 'num';
       v.textContent = `${fmtAmount(t.sum[n.key] / nDays)} ${n.unit}`;
+      const rc = REF[n.key] ? compare(n.key, t.sum[n.key] / nDays, sex, kcalAvg, t.coverage[n.key] || 0) : null;
+      const rcell = r.insertCell();
+      rcell.className = 'ref' + (rc && (rc.status === 'low' || rc.status === 'high') ? ' warn' : '');
+      if (rc) rcell.textContent = `${rc.kind === 'min' ? '≥' : '≤'} ${fmtAmount(rc.target)} · ${rc.status === 'unsure' ? '?' : pct(rc.ratio)}`;
       const cov = r.insertCell();
       cov.className = 'cov';
       const p = Math.round((t.coverage[n.key] || 0) * 100);
