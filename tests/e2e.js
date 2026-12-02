@@ -229,6 +229,30 @@ const askOk = async (pg) => {
   await p3.locator('.daybar').nth(20).click();
   ok(/: [\d.]+ kcal/.test(await p3.textContent('.daychart-cap')), 'Säule antippen: ' + await p3.textContent('.daychart-cap'));
   await p3.screenshot({ path: `${S}/s4-stats.png`, fullPage: true });
+  // Gewicht: ohne Messungen nur Hinweis, dann über den Dialog und als Verlauf
+  ok((await p3.textContent('#stats')).includes('Trag ab und zu dein Gewicht ein'), 'Gewicht: Hinweis ohne Messungen');
+  await p3.evaluate(async () => {
+    const { db } = window.__korb;
+    const loc = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    for (const n of [35, 28, 21, 14, 7]) await db.putWeight({ date: loc(n), kg: 92 - (35 - n) * 0.07, ts: new Date().toISOString() });
+  });
+  await p3.click('#wt-add');
+  await p3.waitForSelector('#weight-dialog[open]');
+  ok(await p3.waitForFunction(() => document.activeElement.name === 'kg', null, { timeout: 2000 }).then(() => true, () => false), 'Gewicht-Dialog: Fokus im kg-Feld');
+  await p3.fill('#weight-form [name=kg]', '89.5');
+  await p3.click('#wt-ok');
+  await p3.waitForSelector('#stats .wchart');
+  const wtxt = await p3.textContent('#stats');
+  ok(wtxt.includes('89,5') && /−0,\d kg\/Woche/.test(wtxt), 'Gewicht: zuletzt 89,5 kg, Trend kg/Woche');
+  ok(wtxt.includes('Geschätzter Verbrauch: ≈'), 'Verbrauch geschätzt: ' + (wtxt.match(/Geschätzter Verbrauch: ≈ [\d.]+ kcal/) || [''])[0]);
+  await p3.locator('#stats .st-card:has(h3:has-text("Gewicht"))').screenshot({ path: `${S}/s6-weight.png` });
+  await p3.click('#stats summary:has-text("Alle Messungen (6)")');
+  await p3.click('#stats .wlist li:has-text("89,5 kg")');
+  await p3.waitForSelector('#weight-dialog[open]');
+  await p3.click('#wt-delete');
+  await askOk(p3);
+  await p3.waitForTimeout(300);
+  ok((await p3.evaluate(async () => (await window.__korb.db.allWeights()).length)) === 5, 'Messung gelöscht');
   await p3.click('[data-days="0"]');
   await p3.waitForTimeout(300);
   ok((await p3.textContent('#stats')).includes('Hinweis: Du erfasst'), 'Gesamt: Anlauf-Hinweis');

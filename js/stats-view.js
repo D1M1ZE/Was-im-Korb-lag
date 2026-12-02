@@ -4,7 +4,8 @@ import * as db from './db.js';
 import { localDate, totals, withEstimates } from './calc.js';
 import { NUTRIENTS, GROUPS, GROUP_LABELS, fmtAmount } from './nutrients.js';
 import * as stats from './stats.js';
-import { $, fmt, el, toast, dShort, dLong, pct } from './ui.js';
+import { openWeight } from './weight.js';
+import { $, fmt, el, li, toast, dShort, dLong, pct } from './ui.js';
 
 let stDays = 28;          // 0 = gesamt, 'custom' = eigener Zeitraum
 let stNutrient = 'protein';
@@ -141,6 +142,10 @@ export async function renderStats() {
   if (s.byType.waste > 0) parts.push(`weggeworfen −${fmt(s.byType.waste)}`);
   box.appendChild(el('p', 'small', `Zusammensetzung (kcal): ${parts.join(' · ')}`));
 
+  // Gewicht
+  const weights = (await db.allWeights()).sort((a, b) => a.date.localeCompare(b.date));
+  weightSection(box, all, weights, from, to, firstDate);
+
   // kcal pro Woche
   const wk = section(box, 'kcal pro Woche', 'Durchschnitt pro Tag in der Woche. Unvollständige Wochen am Rand zählen nur die Tage im Zeitraum.');
   const wMax = Math.max(...s.weeks.map((w) => w.avg), 1);
@@ -231,6 +236,103 @@ export async function renderStats() {
     b.type = 'button';
     b.addEventListener('click', () => showNutrients(from, to));
     nw.appendChild(b);
+  }
+}
+
+// ================================================================ Gewicht
+
+const SVG = 'http://www.w3.org/2000/svg';
+function svg(tag, attrs) {
+  const e = document.createElementNS(SVG, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  return e;
+}
+const days = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5);
+const signed = (x, d = 1) => `${x > 0.05 ? '+' : x < -0.05 ? '−' : '±'}${fmt(Math.abs(x), d)}`;
+
+// Messpunkte als Linie, gestrichelt die geglättete Gerade
+function weightChart(t, from, to) {
+  const W = 300;
+  const H = 120;
+  const P = 8;
+  const span = Math.max(1, days(from, to));
+  const kgs = t.points.map((p) => p.kg);
+  if (t.slope != null) kgs.push(t.at(t.first), t.at(t.last));
+  const lo = Math.floor(Math.min(...kgs) - 0.5);
+  const hi = Math.ceil(Math.max(...kgs) + 0.5);
+  const x = (d) => P + 28 + (days(from, d) / span) * (W - 2 * P - 28);
+  const y = (kg) => P + (1 - (kg - lo) / (hi - lo)) * (H - 2 * P);
+  const g = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'wchart', role: 'img',
+    'aria-label': `Gewicht von ${fmt(t.points[0].kg, 1)} bis ${fmt(t.points[t.points.length - 1].kg, 1)} kg` });
+  for (const kg of [lo, hi]) {
+    g.appendChild(svg('line', { x1: P + 28, x2: W - P, y1: y(kg), y2: y(kg), class: 'grid' }));
+    const tx = svg('text', { x: P, y: y(kg) + 4 });
+    tx.textContent = fmt(kg);
+    g.appendChild(tx);
+  }
+  if (t.slope != null) {
+    g.appendChild(svg('line', { x1: x(t.first), y1: y(t.at(t.first)), x2: x(t.last), y2: y(t.at(t.last)), class: 'trend' }));
+  }
+  g.appendChild(svg('polyline', { points: t.points.map((p) => `${x(p.date)},${y(p.kg)}`).join(' '), class: 'line' }));
+  for (const p of t.points) g.appendChild(svg('circle', { cx: x(p.date), cy: y(p.kg), r: 3 }));
+  const wrap = el('div');
+  const axis = el('div', 'daychart-axis');
+  axis.append(el('span', null, dShort(from)), el('span', null, dShort(to)));
+  wrap.append(g, axis);
+  return wrap;
+}
+
+function estimateText(est) {
+  if (est.tdee != null) {
+    const tdee = Math.round(est.tdee / 50) * 50;
+    const diff = est.tdee - est.intake;
+    const balance = Math.abs(diff) < 50 ? 'etwa so viel, wie du verbrauchst'
+      : diff > 0 ? `etwa ${fmt(Math.round(diff / 10) * 10)} kcal weniger, als du verbrauchst`
+        : `etwa ${fmt(Math.round(-diff / 10) * 10)} kcal mehr, als du verbrauchst`;
+    return `Geschätzter Verbrauch: ≈ ${fmt(tdee)} kcal pro Tag. Du isst im Schnitt ${fmt(est.intake)} kcal, ` +
+      `also ${balance} (${dLong(est.from)} bis ${dLong(est.to)}). Grobe Schätzung: Vorräte, geschätzte ` +
+      'Mahlzeiten und Wasser im Körper machen sie ungenau. Sie wird mit jeder Woche besser.';
+  }
+  if (est.reason === 'rampUp') return `Den Verbrauch schätzt die App erst nach den ersten ${stats.RAMP_UP_DAYS} Tagen, weil die Werte vorher zu niedrig sind.`;
+  if (est.reason === 'shortSpan') return `Noch ${stats.ESTIMATE_MIN_DAYS - est.spanDays} Tage weiter messen, dann schätzt die App deinen Verbrauch.`;
+  return `Ab zwei Messungen, die ${stats.ESTIMATE_MIN_DAYS} Tage auseinander liegen (nach den ersten ${stats.RAMP_UP_DAYS} Tagen), schätzt die App, wie viel du verbrauchst.`;
+}
+
+function weightSection(box, entries, weights, from, to, firstDate) {
+  const sec = section(box, 'Gewicht');
+  if (!weights.length) {
+    sec.appendChild(el('p', 'small', 'Trag ab und zu dein Gewicht ein, zum Beispiel einmal pro Woche morgens. ' +
+      'Dann siehst du, ob es wirkt, und nach ein paar Wochen schätzt die App, wie viel du verbrauchst.'));
+  } else {
+    const last = weights[weights.length - 1];
+    const t = stats.weightTrend(weights, from, to);
+    const tl = el('div', 'tiles');
+    tl.append(
+      tile('Zuletzt', fmt(last.kg, 1), 'kg', dLong(last.date)),
+      t.slope != null
+        ? tile('Trend', signed(t.perWeek), 'kg/Woche', `${signed(t.change)} kg von ${dShort(t.first)} bis ${dShort(t.last)}`)
+        : tile('Trend', '–', null, 'ab 2 Messungen im Zeitraum'),
+    );
+    sec.appendChild(tl);
+    if (t.points.length >= 2) sec.appendChild(weightChart(t, from, to));
+    sec.appendChild(el('p', 'estimate', estimateText(stats.energyEstimate(entries, weights, from, to, firstDate))));
+  }
+  const row = el('div', 'row-buttons left');
+  const add = el('button', 'secondary small-btn', '+ Gewicht eintragen');
+  add.type = 'button';
+  add.id = 'wt-add';
+  add.addEventListener('click', () => openWeight());
+  row.appendChild(add);
+  sec.appendChild(row);
+  if (weights.length) {
+    const det = el('details');
+    det.appendChild(el('summary', null, `Alle Messungen (${weights.length})`));
+    const ul = el('ul', 'list compact wlist');
+    for (const w of [...weights].reverse()) {
+      ul.appendChild(li({ name: `${fmt(w.kg, 1)} kg`, sub: dLong(w.date), onClick: () => openWeight(w) }));
+    }
+    det.appendChild(ul);
+    sec.appendChild(det);
   }
 }
 

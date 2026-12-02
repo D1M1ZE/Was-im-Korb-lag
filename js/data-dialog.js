@@ -63,8 +63,8 @@ async function share(blob, name) {
 }
 
 async function backupBlob() {
-  const [products, entries, meta] = await Promise.all([db.allProducts(), db.allEntries(), db.allMeta()]);
-  const data = backup.makeBackup({ products, entries, meta });
+  const [products, entries, meta, weights] = await Promise.all([db.allProducts(), db.allEntries(), db.allMeta(), db.allWeights()]);
+  const data = backup.makeBackup({ products, entries, meta, weights });
   return new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
 }
 
@@ -118,17 +118,18 @@ async function exportCSV(viaShare) {
 async function importBackup(file) {
   try {
     const data = backup.parseBackup(await file.text());
-    const [entries, products, meta] = await Promise.all([db.allEntries(), db.allProducts(), db.allMeta()]);
-    const plan = backup.planImport(data, { entries, products, meta });
+    const [entries, products, meta, weights] = await Promise.all([db.allEntries(), db.allProducts(), db.allMeta(), db.allWeights()]);
+    const plan = backup.planImport(data, { entries, products, meta, weights });
     const s = plan.summary;
-    if (!s.entriesNew && !plan.products.length && !plan.meta.length) {
+    if (!s.entriesNew && !plan.products.length && !plan.meta.length && !s.weightsNew) {
       toast('Nichts Neues: alles aus dem Backup ist schon vorhanden.');
       return;
     }
     const when = new Date(data.exportedAt).toLocaleDateString('de-DE');
     const msg = `Backup vom ${when} einspielen?\n\n` +
       `• ${s.entriesNew} neue Buchungen` + (s.entriesSkipped ? ` (${s.entriesSkipped} schon vorhanden)` : '') + '\n' +
-      `• ${s.productsNew} neue Produkte` + (s.productsUpdated ? `, ${s.productsUpdated} aktualisiert` : '') + '\n\n' +
+      `• ${s.productsNew} neue Produkte` + (s.productsUpdated ? `, ${s.productsUpdated} aktualisiert` : '') + '\n' +
+      (s.weightsNew ? `• ${s.weightsNew} Gewichtsangaben\n` : '') + '\n' +
       'Vorhandenes bleibt erhalten.';
     if (!(await ask(msg, { ok: 'Einspielen' }))) return;
     await db.importData(plan);
@@ -190,8 +191,8 @@ $('#dd-clear-entries').addEventListener('click', async () => {
   toast('Alle Buchungen gelöscht.');
 });
 $('#dd-clear-all').addEventListener('click', async () => {
-  if (!(await ask('Wirklich ALLES löschen (Buchungen, Produkte, Favoriten, Einstellungen)? Das lässt sich nicht rückgängig machen.', { ok: 'Alles löschen', danger: true }))) return;
-  await db.clearStores(['entries', 'products', 'meta']);
+  if (!(await ask('Wirklich ALLES löschen (Buchungen, Produkte, Favoriten, Gewicht, Einstellungen)? Das lässt sich nicht rückgängig machen.', { ok: 'Alles löschen', danger: true }))) return;
+  await db.clearStores(['entries', 'products', 'meta', 'weights']);
   location.reload();
 });
 

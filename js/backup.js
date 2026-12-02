@@ -21,14 +21,15 @@ export const BACKUP_DAYS = 7;
 
 // ---------------------------------------------------------------- Backup (JSON)
 
-export function makeBackup({ products, entries, meta, now = new Date() }) {
+export function makeBackup({ products, entries, meta, weights = [], now = new Date() }) {
   return {
     app: APP_ID,
     format: FORMAT,
     exportedAt: now.toISOString(),
-    counts: { products: products.length, entries: entries.length },
+    counts: { products: products.length, entries: entries.length, weights: weights.length },
     products,
     entries,
+    weights,
     meta: (meta || []).filter((m) => !LOCAL_META.has(m.key)),
   };
 }
@@ -53,6 +54,11 @@ export function parseBackup(text) {
       throw new Error('Das Backup enthält eine ungültige Buchung.');
     }
   }
+  // Gewicht gibt es erst seit Version 9 der App; ältere Backups haben keins
+  data.weights = Array.isArray(data.weights) ? data.weights : [];
+  for (const w of data.weights) {
+    if (!w || !/^\d{4}-\d\d-\d\d$/.test(w.date || '') || !(Number(w.kg) > 0)) throw new Error('Das Backup enthält ein ungültiges Gewicht.');
+  }
   data.meta = Array.isArray(data.meta) ? data.meta.filter((m) => m && typeof m.key === 'string' && !LOCAL_META.has(m.key)) : [];
   return data;
 }
@@ -72,6 +78,7 @@ function untouchedDefault(p) {
 //   - Produkte: das zuletzt geänderte gewinnt. Unveränderte Standard-Favoriten
 //     (beim ersten Start angelegt) verlieren immer gegen das Backup.
 //   - Einstellungen: nur fehlende kommen dazu.
+//   - Gewicht: ein Wert pro Tag; fehlende Tage kommen dazu, sonst gewinnt der neuere.
 export function planImport(backup, existing) {
   const have = new Set(existing.entries.map(entryKey));
   const entries = [];
@@ -93,13 +100,19 @@ export function planImport(backup, existing) {
   }
   const haveMeta = new Set((existing.meta || []).map((m) => m.key));
   const meta = backup.meta.filter((m) => !haveMeta.has(m.key));
+  const wByDate = new Map((existing.weights || []).map((w) => [w.date, w]));
+  const weights = (backup.weights || []).filter((w) => {
+    const old = wByDate.get(w.date);
+    return !old || (old.kg !== w.kg && (w.ts || '') > (old.ts || ''));
+  });
   return {
-    entries, products, meta,
+    entries, products, meta, weights,
     summary: {
       entriesNew: entries.length,
       entriesSkipped: backup.entries.length - entries.length,
       productsNew: products.length - productsUpdated,
       productsUpdated,
+      weightsNew: weights.length,
     },
   };
 }

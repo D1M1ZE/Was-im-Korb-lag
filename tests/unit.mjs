@@ -136,3 +136,23 @@ ok(sv2.total === 700 && sv2.count === 0, 'späterer Zeitraum: nur die Tagesantei
 const pv = { id: 'r', kind: 'barcode', name: 'Reis', grams: 1000, spreadDays: 30, per100: { kcal: 350 } };
 ok(C.makeEntry({ type: 'purchase', product: pv, per100: pv.per100 }).snap.spreadDays === 30 &&
   C.makeEntry({ type: 'waste', product: pv, per100: pv.per100, grams: 100 }).snap.spreadDays == null, 'Buchung merkt sich den Vorrat (nicht beim Wegwerfen)');
+
+// Gewicht: Trend und geschätzter Verbrauch
+const wts = [];
+for (let i = 0; i <= 28; i += 7) wts.push({ date: St.addDays('2026-10-15', i), kg: 90 - i * (0.5 / 7) + (i === 14 ? 0.4 : 0) });
+const tr = St.weightTrend(wts, '2026-10-01', '2026-11-30');
+ok(Math.abs(tr.perWeek + 0.5) < 0.05 && tr.spanDays === 28, `Trend: ${tr.perWeek.toFixed(2)} kg/Woche über ${tr.spanDays} Tage (Ausreißer geglättet)`);
+const eat = [];
+for (let d = '2026-10-01'; d <= '2026-11-12'; d = St.addDays(d, 1)) eat.push(mk(d, 'purchase', 'Essen', 2000));
+const est3 = St.energyEstimate(eat, wts, '2026-10-01', '2026-11-30', '2026-10-01');
+ok(est3.tdee && Math.abs(est3.intake - 2000) < 1e-9 && Math.abs(est3.tdee - (2000 + 0.5 / 7 * 7700)) < 60,
+  `Verbrauch ≈ ${Math.round(est3.tdee)} kcal/Tag bei 2000 gegessen und −0,5 kg/Woche`);
+ok(St.energyEstimate(eat, wts.slice(0, 2), '2026-10-01', '2026-11-30', '2026-10-01').reason === 'fewWeights' ||
+  St.energyEstimate(eat, wts.slice(0, 3), '2026-10-01', '2026-11-30', '2026-10-01').reason === 'shortSpan', 'zu wenig Messungen: keine Schätzung');
+const er = St.energyEstimate(eat, wts, '2026-10-01', '2026-11-30', '2026-10-20');
+ok(er.reason === 'shortSpan' && er.spanDays === 7, 'Messungen in der Anlaufphase zählen nicht (nur noch 7 Tage übrig)');
+const bkW = B.parseBackup(JSON.stringify(B.makeBackup({ products: [], entries: [], meta: [], weights: [{ date: '2026-11-01', kg: 88, ts: '2026-11-01T07:00:00Z' }] })));
+const pw = B.planImport(bkW, { entries: [], products: [], meta: [], weights: [{ date: '2026-11-01', kg: 88.5, ts: '2026-11-02T07:00:00Z' }] });
+ok(bkW.weights.length === 1 && pw.weights.length === 0 && B.planImport(bkW, { entries: [], products: [], meta: [] }).summary.weightsNew === 1,
+  'Gewicht im Backup; beim Einspielen gewinnt der neuere Wert');
+ok(B.parseBackup(JSON.stringify({ ...bk, weights: undefined })).weights.length === 0, 'altes Backup ohne Gewicht geht');

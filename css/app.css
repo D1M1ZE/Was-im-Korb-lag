@@ -257,3 +257,14 @@ button.danger-fill { background: var(--danger); color: #fff; }
 #pending-box { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 #pending-box span { flex: 1; }
 .actions #pf-later { margin-right: auto; }
+
+/* Gewicht */
+.actions #wt-delete { margin-right: auto; }
+.wchart { width: 100%; height: auto; display: block; color: var(--accent); overflow: visible; }
+.wchart .grid { stroke: var(--line); stroke-width: 1; }
+.wchart .trend { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 4 3; fill: none; }
+.wchart .line { stroke: currentColor; stroke-width: 2; fill: none; }
+.wchart circle { fill: currentColor; }
+.wchart text { fill: var(--muted); font-size: 11px; }
+.wlist li { padding: 6px 10px; }
+.estimate { background: var(--bg); border-radius: 8px; padding: 8px 10px; font-size: 14px; margin: 8px 0 0; }

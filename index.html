@@ -293,7 +293,7 @@
     <p id="dd-status" class="note"></p>
 
     <h3 class="sub-head">Backup</h3>
-    <p class="small">Deine Daten liegen nur auf diesem Gerät. Das Backup enthält alles (Buchungen, Produkte,
+    <p class="small">Deine Daten liegen nur auf diesem Gerät. Das Backup enthält alles (Buchungen, Produkte, Gewicht,
       Favoriten). Datei an einem sicheren Ort ablegen, z.&nbsp;B. in der Cloud oder per Mail an dich.</p>
     <div class="row-buttons left">
       <button type="button" id="dd-backup">Backup speichern</button>
@@ -343,6 +343,24 @@
     </div>
 
     <div class="actions"><button type="button" id="dd-close">Schließen</button></div>
+  </dialog>
+
+  <!-- Gewicht eintragen / ändern -->
+  <dialog id="weight-dialog">
+    <form id="weight-form" method="dialog" novalidate>
+      <h2 id="wt-title" tabindex="-1" autofocus>Gewicht</h2>
+      <p class="small">Am besten morgens nach dem Aufstehen, immer unter gleichen Bedingungen.
+        Einmal pro Woche reicht. Schwankungen von Tag zu Tag (Wasser, Salz) glättet die App.</p>
+      <div class="grid2">
+        <label>Tag<input name="date" type="date" required></label>
+        <label>Gewicht (kg)<input name="kg" type="number" inputmode="decimal" step="0.1" min="20" max="400" required></label>
+      </div>
+      <div class="actions">
+        <button type="button" id="wt-delete" class="danger" hidden>Löschen</button>
+        <button type="button" id="wt-cancel" class="secondary">Abbrechen</button>
+        <button type="submit" id="wt-ok">Speichern</button>
+      </div>
+    </form>
   </dialog>
 
   <!-- Rückfrage (statt confirm) -->
