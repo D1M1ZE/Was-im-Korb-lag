@@ -381,6 +381,25 @@ const askOk = async (pg) => {
   await p5.click('#today-sum');
   await p5.waitForSelector('#stats .tile');
   ok(await p5.isVisible('#hseg-stats'), 'Ø antippen öffnet die Auswertung');
+  // Vorrat: im Produkt merken, an einer Buchung nachträglich setzen
+  await p5.click('[data-view=products]');
+  await p5.click('#products li:has-text("Steinofen-Pizza")');
+  await p5.waitForSelector('#product-dialog[open]');
+  await p5.fill('#product-form [name=spreadDays]', '14');
+  await p5.click('#pf-save');
+  await p5.waitForTimeout(200);
+  const sdProd = await p5.evaluate(async () => (await window.__korb.db.getProduct('4006381333931')).spreadDays);
+  ok(sdProd === 14, 'Produkt: Vorrat reicht 14 Tage');
+  const avgBefore = await p5.textContent('#today-sum');
+  await p5.click('[data-view=history]');
+  await p5.click('[data-hseg=days]');
+  await p5.click('#history li:has-text("Steinofen-Pizza"):not(:has-text("weggeworfen"))');
+  await p5.waitForSelector('#entry-dialog[open]');
+  await p5.fill('#entry-form [name=spreadDays]', '2');
+  await p5.click('#ed-ok');
+  await p5.waitForTimeout(300);
+  ok((await p5.textContent('#history')).includes('Vorrat für 2 Tage'), 'Buchung zeigt „Vorrat für 2 Tage“');
+  ok((await p5.textContent('#today-sum')) === avgBefore, `Ø oben bleibt (beide Tage im Zeitraum): ${avgBefore}`);
   // Backup: „Hat nicht geklappt“ nimmt es zurück
   await p5.click('#data-btn');
   await Promise.all([p5.waitForEvent('download'), p5.click('#dd-backup')]);

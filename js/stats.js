@@ -58,7 +58,25 @@ export function inRampUp(from, firstDate) {
   return !!firstDate && from < addDays(firstDate, RAMP_UP_DAYS);
 }
 
-// Hauptfunktion. `entries` sollten durch withEstimates() gelaufen sein.
+// Vorräte: Einkäufe mit `snap.spreadDays` (z. B. 5 kg Reis, reicht 40 Tage) werden
+// auf so viele Tage verteilt, beginnend am Einkaufstag. Gibt neue Objekte zurück;
+// Teile tragen `part` (0, 1, …) und `parts`. Tage nach heute zählen in keinem
+// Zeitraum, der heute endet: Das ist noch nicht gegessen.
+export function spreadEntries(entries) {
+  const out = [];
+  for (const e of entries) {
+    const days = Math.round(Number(e.snap && e.snap.spreadDays) || 0);
+    if (days < 2 || (e.type !== 'purchase' && e.type !== 'loose')) { out.push(e); continue; }
+    const n = {};
+    for (const k in e.n || {}) n[k] = e.n[k] / days;
+    for (let i = 0; i < days; i++) {
+      out.push({ ...e, date: addDays(e.date, i), kcal: (e.kcal || 0) / days, n, part: i, parts: days });
+    }
+  }
+  return out;
+}
+
+// Hauptfunktion. `entries` sollten durch withEstimates() und spreadEntries() gelaufen sein.
 export function periodStats(entries, from, to) {
   const list = entries.filter((e) => e.date >= from && e.date <= to);
   const days = dateRange(from, to);
@@ -109,7 +127,7 @@ export function periodStats(entries, from, to) {
     }
     const p = prod.get(e.productId);
     if (e.type === 'waste') p.wasteKcal += e.kcal || 0;
-    else { p.count++; p.type = e.type; p.name = e.snap.name; }
+    else { if (!e.part) p.count++; p.type = e.type; p.name = e.snap.name; }
     p.kcal += sign(e) * (e.kcal || 0);
   }
   const top = [...prod.values()]
@@ -135,7 +153,7 @@ export function periodStats(entries, from, to) {
   };
 
   return {
-    from, to, nDays, count: list.length,
+    from, to, nDays, count: list.filter((e) => !e.part).length,
     total, avg: total / nDays,
     avgWithoutAlcohol: (total - drinkKcal) / nDays,
     byType, perDay: days.map((d) => ({ date: d, kcal: perDay.get(d) })),

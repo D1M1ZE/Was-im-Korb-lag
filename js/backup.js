@@ -125,7 +125,7 @@ function time(ts) {
 
 export const CSV_BASE_COLUMNS = [
   'Datum', 'Uhrzeit', 'Art', 'Produkt', 'Marke', 'Gramm', 'Essbarer Anteil (%)', 'kcal',
-  'Geschätzt', 'Alkoholisches Getränk', 'Bestandteile', 'Referenz-Lebensmittel (BLS)',
+  'Geschätzt', 'Alkoholisches Getränk', 'Bestandteile', 'Referenz-Lebensmittel (BLS)', 'Vorrat für Tage',
 ];
 
 // Eine Zeile pro Buchung, sortiert nach Zeit. `entries` sollten bereits durch
@@ -154,6 +154,7 @@ export function toCSV(entries) {
       e.snap.isAlcohol ? 'ja' : '',
       comps,
       e.snap.refName || '',
+      e.snap.spreadDays > 1 ? e.snap.spreadDays : '',
     ];
     for (const nu of NUTRIENTS) {
       if (nu.key === 'kcal') continue;

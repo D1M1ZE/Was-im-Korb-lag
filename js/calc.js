@@ -93,6 +93,10 @@ export function makeEntry({ type, product, per100, refName, grams, edible, kcal,
       refName: refName || '',
     },
   };
+  // Vorrat (reicht mehrere Tage): wird in der Auswertung verteilt
+  if ((type === 'purchase' || type === 'loose') && Number(product.spreadDays) > 1) {
+    e.snap.spreadDays = Math.round(Number(product.spreadDays));
+  }
   if (type === 'meal') {
     e.grams = null;
     e.kcal = round1(Number(kcal) || 0);

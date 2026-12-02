@@ -104,7 +104,7 @@ function currentRange(firstDate) {
 
 export async function renderStats() {
   const box = $('#stats');
-  const all = withEstimates(await db.allEntries());
+  const all = stats.spreadEntries(withEstimates(await db.allEntries()));
   box.replaceChildren();
   if (!all.length) {
     box.appendChild(el('p', 'empty', 'Noch keine Buchungen. Die Auswertung erscheint nach dem ersten Einkauf.'));
@@ -116,6 +116,10 @@ export async function renderStats() {
 
   box.appendChild(el('p', 'small st-period',
     `${dLong(from)} bis ${dLong(to)} · ${s.nDays} ${s.nDays === 1 ? 'Tag' : 'Tage'} · ${s.count} Buchungen`));
+  if (stDays === 7) {
+    box.appendChild(el('p', 'small',
+      '7 Tage schwanken stark, je nachdem, wann du eingekauft hast. Großpackungen kannst du im Produkt als Vorrat markieren.'));
+  }
 
   if (stats.inRampUp(from, firstDate)) {
     box.appendChild(el('p', 'note warn',
@@ -236,7 +240,7 @@ const nutrDlg = $('#nutr-dialog');
 
 // Durchschnitt pro Tag für einen Zeitraum (von/bis als JJJJ-MM-TT)
 async function showNutrients(from, to) {
-  const all = withEstimates(await db.allEntries());
+  const all = stats.spreadEntries(withEstimates(await db.allEntries()));
   if (!all.length) { toast('Noch keine Buchungen.'); return; }
   const entries = all.filter((e) => e.date >= from && e.date <= to);
   const nDays = stats.dateRange(from, to).length;

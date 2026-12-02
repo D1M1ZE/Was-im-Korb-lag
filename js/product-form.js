@@ -127,6 +127,7 @@ export async function openProductForm(product, mode, note, onSaved, opts = {}) {
   setVal('portionKcal', formProduct.portionKcal);
   setVal('ediblePct', Math.round((formProduct.edible == null ? 1 : formProduct.edible) * 1000) / 10);
   setVal('alcoholVol', formProduct.alcoholVol);
+  setVal('spreadDays', formProduct.spreadDays);
   for (const n of NUTRIENTS) {
     if (form.elements['n_' + n.key]) setVal('n_' + n.key, formProduct.per100[n.key]);
   }
@@ -198,6 +199,8 @@ function readForm() {
   p.edible = pctV == null ? 1 : Math.min(Math.max(pctV, 1), 100) / 100;
   p.refId = formRef ? formRef.id : null;
   p.alcoholVol = numVal('alcoholVol');
+  const sd = Math.round(numVal('spreadDays') || 0);
+  p.spreadDays = sd > 1 ? Math.min(sd, 365) : null;
   p.isAlcohol = form.elements.isAlcohol.checked || (p.alcoholVol != null && p.alcoholVol > 0.5);
   if (p.kind === 'barcode') {
     p.brand = form.elements.brand.value.trim();

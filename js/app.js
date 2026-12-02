@@ -73,7 +73,7 @@ function showAverage(entries) {
   const today = localDate();
   const first = entries[0].date;
   const { from, to } = stats.rangeFor(AVG_DAYS, first, today);
-  const s = stats.periodStats(entries, from, to);
+  const s = stats.periodStats(stats.spreadEntries(entries), from, to);
   const ramp = stats.inRampUp(from, first);
   btn.textContent = `Ø ${fmt(s.avg)} kcal/Tag${ramp ? '*' : ''}`;
   btn.title = `Durchschnitt pro Tag, ${s.nDays === 1 ? 'heute' : `letzte ${s.nDays} Tage`}` +

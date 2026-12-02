@@ -17,6 +17,7 @@ function entrySub(e, withDate) {
   }
   if (e.grams != null) parts.push(`${fmt(e.grams)} g`);
   if (e.snap.edible < 1 && e.type !== 'meal') parts.push(`${fmt(e.snap.edible * 100)} % essbar`);
+  if (e.snap.spreadDays > 1) parts.push(`Vorrat für ${e.snap.spreadDays} Tage`);
   return parts.join(' · ');
 }
 
@@ -68,6 +69,8 @@ async function openEntryEdit(e) {
   edForm.elements.when.value = toLocalInput(edEntry.ts);
   edForm.elements.grams.value = edEntry.grams || '';
   edForm.elements.ediblePct.value = Math.round((edEntry.snap.edible == null ? 1 : edEntry.snap.edible) * 1000) / 10;
+  $('#ed-spread-label').hidden = edEntry.type === 'waste';
+  edForm.elements.spreadDays.value = edEntry.snap.spreadDays || '';
   updateEntryPreview();
   edDlg.showModal();
 }
@@ -95,6 +98,9 @@ edForm.addEventListener('submit', async (ev) => {
   const when = whenFrom(edForm.elements.when, edEntry.ts);
   if (!when) { edForm.elements.when.reportValidity(); return; }
   const e = { ...edEntry, snap: { ...edEntry.snap, edible } };
+  const sd = Math.round(Number(edForm.elements.spreadDays.value) || 0);
+  if (sd > 1 && e.type !== 'waste') e.snap.spreadDays = Math.min(sd, 365);
+  else delete e.snap.spreadDays;
   e.n = rescaleEntry(edEntry, grams, edible);
   e.grams = grams;
   e.kcal = round1(e.n.kcal || 0);

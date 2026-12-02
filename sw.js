@@ -1,8 +1,8 @@
 // Service Worker: hält die App offline verfügbar.
 // Nach Änderungen an App-Dateien: node tools/sw-version.mjs --write
 // (erhöht VERSION und trägt den Fingerabdruck HASH ein, sonst laden Handys kein Update).
-const VERSION = 'v10';
-const HASH = 'aea8a393564a';
+const VERSION = 'v11';
+const HASH = 'f349df959191';
 const CACHE = 'korb-' + VERSION;
 const FILES = [
   './',

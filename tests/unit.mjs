@@ -122,3 +122,17 @@ ok(s.perDay.length === 10 && s.perDay.find((d) => d.date === '2026-11-30').kcal 
 const SWV = await import('../tools/sw-version.mjs');
 const swProblems = SWV.check();
 ok(!swProblems.length, 'sw.js aktuell' + (swProblems.length ? ': ' + swProblems.join('; ') : ''));
+
+// Vorrat: Einkauf über mehrere Tage verteilen
+const reis = mk('2026-11-28', 'purchase', 'Reis', 3500, { n: { protein: 70 } });
+reis.snap.spreadDays = 10;
+const sp = St.spreadEntries([reis, mk('2026-11-28', 'purchase', 'Brot', 1000)]);
+ok(sp.length === 11 && sp.filter((e) => e.productId === 'Reis').every((e) => e.kcal === 350 && e.n.protein === 7), 'Reis 3500 kcal auf 10 Tage: 350 kcal/Tag');
+const sv = St.periodStats(sp, '2026-11-28', '2026-12-02');
+ok(sv.total === 1000 + 5 * 350 && sv.count === 2, `5 Tage im Zeitraum: ${sv.total} kcal, ${sv.count} Buchungen (Rest ist noch nicht gegessen)`);
+ok(sv.top.find((p) => p.name === 'Reis').count === 1, 'Top-Produkte: Vorrat zählt als 1× gekauft');
+const sv2 = St.periodStats(sp, '2026-12-01', '2026-12-02');
+ok(sv2.total === 700 && sv2.count === 0, 'späterer Zeitraum: nur die Tagesanteile, keine neue Buchung');
+const pv = { id: 'r', kind: 'barcode', name: 'Reis', grams: 1000, spreadDays: 30, per100: { kcal: 350 } };
+ok(C.makeEntry({ type: 'purchase', product: pv, per100: pv.per100 }).snap.spreadDays === 30 &&
+  C.makeEntry({ type: 'waste', product: pv, per100: pv.per100, grams: 100 }).snap.spreadDays == null, 'Buchung merkt sich den Vorrat (nicht beim Wegwerfen)');
