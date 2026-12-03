@@ -6,11 +6,15 @@
 //               der Produktwerte zum Zeitpunkt der Buchung.
 //   meta      – Schlüssel/Wert (z. B. Datum des letzten Backups)
 //   weights   – Körpergewicht { date (JJJJ-MM-TT, key), kg, ts }, ein Wert pro Tag
+//
+// Jede Buchung hat eine feste Kennung `uid` (seit Version 3). Gelöschte Buchungen
+// merkt sich meta 'deleted' (Liste von uids), damit ein älteres Backup sie beim
+// Einspielen nicht zurückholt.
 
-import { normalizeProduct } from './calc.js';
+import { normalizeProduct, newUid } from './calc.js';
 
 const DB_NAME = 'korb';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 let dbPromise = null;
 
@@ -18,7 +22,7 @@ function open() {
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = () => {
+    req.onupgradeneeded = (ev) => {
       const db = req.result;
       if (!db.objectStoreNames.contains('products')) {
         const p = db.createObjectStore('products', { keyPath: 'id' });
@@ -34,6 +38,15 @@ function open() {
       }
       if (!db.objectStoreNames.contains('weights')) {
         db.createObjectStore('weights', { keyPath: 'date' });
+      }
+      // Version 3: ältere Buchungen bekommen eine feste Kennung
+      if (ev.oldVersion > 0 && ev.oldVersion < 3) {
+        req.transaction.objectStore('entries').openCursor().onsuccess = (c) => {
+          const cur = c.target.result;
+          if (!cur) return;
+          if (!cur.value.uid) cur.update({ ...cur.value, uid: newUid() });
+          cur.continue();
+        };
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -73,18 +86,63 @@ export async function allProducts() {
   return (await wrap((await store('products')).getAll())).map(normalizeProduct);
 }
 
+// Führt fn(stores) in einer Transaktion über mehrere Stores aus.
+async function inTx(names, fn) {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(names, 'readwrite');
+    const stores = Object.fromEntries(names.map((n) => [n, tx.objectStore(n)]));
+    let result;
+    Promise.resolve(fn(stores, (r) => { result = r; })).catch((e) => { tx.abort(); reject(e); });
+    tx.oncomplete = () => resolve(result);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('Abgebrochen'));
+  });
+}
+
+// Liste gelöschter uids anpassen (innerhalb einer Transaktion)
+function editDeleted(metaStore, change) {
+  const req = metaStore.get('deleted');
+  req.onsuccess = () => {
+    const before = (req.result && req.result.value) || [];
+    const after = change(before);
+    if (after !== before) metaStore.put({ key: 'deleted', value: after });
+  };
+}
+
+// Neue Buchung oder wiederhergestellte (Rückgängig): nicht mehr als gelöscht führen
 export async function addEntry(entry) {
-  const id = await wrap((await store('entries', 'readwrite')).add(entry));
-  entry.id = id;
-  return entry;
+  if (!entry.uid) entry.uid = newUid();
+  return inTx(['entries', 'meta'], (s, done) => {
+    const req = s.entries.add(entry);
+    req.onsuccess = () => { entry.id = req.result; done(entry); };
+    editDeleted(s.meta, (list) => (list.includes(entry.uid) ? list.filter((u) => u !== entry.uid) : list));
+  });
 }
 
 export async function putEntry(entry) {
-  return wrap((await store('entries', 'readwrite')).put(entry));
+  if (!entry.uid) entry.uid = newUid();
+  return inTx(['entries', 'meta'], (s) => {
+    s.entries.put(entry);
+    editDeleted(s.meta, (list) => (list.includes(entry.uid) ? list.filter((u) => u !== entry.uid) : list));
+  });
 }
 
+export async function getEntry(id) {
+  return wrap((await store('entries')).get(id));
+}
+
+// Löschen und die uid als gelöscht merken (Beispieldaten nicht)
 export async function deleteEntry(id) {
-  return wrap((await store('entries', 'readwrite')).delete(id));
+  return inTx(['entries', 'meta'], (s) => {
+    const req = s.entries.get(id);
+    req.onsuccess = () => {
+      const e = req.result;
+      if (!e) return;
+      s.entries.delete(id);
+      if (e.uid && !e.demo) editDeleted(s.meta, (list) => (list.includes(e.uid) ? list : [...list, e.uid]));
+    };
+  });
 }
 
 export async function allEntries() {

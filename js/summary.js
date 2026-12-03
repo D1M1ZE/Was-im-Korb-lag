@@ -14,8 +14,8 @@ const signed = (x, d = 1) => `${x > 0.05 ? '+' : x < -0.05 ? '−' : '±'}${fmt(
 
 export const PROMPT =
   'Ich möchte abnehmen. Unten stehen meine Daten aus der App „Was im Korb lag“. Ich erfasse dort ' +
-  'meine Einkäufe statt einzelner Mahlzeiten: Alles Gekaufte gilt als gegessen, Weggeworfenes ist ' +
-  'abgezogen, Kantine und Restaurant kommen dazu. Ich kaufe nur für mich ein.\n\n' +
+  'meine Einkäufe statt einzelner Mahlzeiten: Alles Gekaufte gilt als gegessen, Weggeworfenes und Verschenktes ' +
+  'ist abgezogen, Kantine und Restaurant kommen dazu. Ich kaufe nur für mich ein.\n\n' +
   'Bitte gib mir 3 bis 5 konkrete, alltagstaugliche Tipps: Wo kann ich am meisten kcal sparen, ohne ' +
   'zu hungern (zum Beispiel durch Tauschen einzelner Produkte)? Fällt bei den Nährstoffen etwas auf? ' +
   'Frag nach, wenn dir etwas fehlt.';
@@ -62,7 +62,7 @@ export function buildSummary({ entries, weights = [], from, to, firstDate, sex }
   L.push('## Top-Produkte nach kcal', '');
   if (!s.top.length) L.push('Keine.');
   s.top.slice(0, 15).forEach((p, i) => {
-    const how = p.type === 'meal' ? `${p.count}× auswärts` : `${p.count}× gekauft`;
+    const how = stats.howBought(p);
     const waste = p.wasteKcal > 0 ? `, ${fmt(p.wasteKcal)} kcal weggeworfen` : '';
     L.push(`${i + 1}. ${p.name}${p.brand ? ` (${p.brand})` : ''}: ${fmt(p.kcal / s.nDays)} kcal pro Tag, ${pct(p.share)} (${how}${waste})`);
   });
@@ -72,7 +72,7 @@ export function buildSummary({ entries, weights = [], from, to, firstDate, sex }
     L.push('## Alkohol', '');
     L.push(`- ${fmt(s.alcohol.perDay)} kcal pro Tag aus alkoholischen Getränken (${pct(s.alcohol.share)} aller kcal)`);
     L.push(`- ${fmt(s.alcohol.gramsPerWeek)} g reiner Alkohol pro Woche`);
-    if (s.alcohol.top.length) L.push('- Getränke: ' + s.alcohol.top.slice(0, 5).map((p) => `${p.name} (${p.count}×)`).join(', '));
+    if (s.alcohol.top.length) L.push('- Getränke: ' + s.alcohol.top.slice(0, 5).map((p) => `${p.name} (${stats.howBought(p)})`).join(', '));
     L.push('');
   }
 

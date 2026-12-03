@@ -80,6 +80,7 @@ export function kcalFor(grams, edible, kcal100) {
 //   kcal:    nur bei meal (geschätzte kcal)
 export function makeEntry({ type, product, per100, refName, grams, edible, kcal, now = new Date() }) {
   const e = {
+    uid: newUid(),
     type,
     productId: product.id,
     ts: now.toISOString(),
@@ -108,6 +109,13 @@ export function makeEntry({ type, product, per100, refName, grams, edible, kcal,
   e.n = amountsFor(e.grams, e.snap.edible, per100);
   e.kcal = round1(e.n.kcal || 0);
   return e;
+}
+
+// Feste Kennung einer Buchung. Bleibt beim Ändern gleich, damit ein Backup
+// sie wiedererkennt, auch wenn Datum oder Uhrzeit geändert wurden.
+export function newUid() {
+  if (globalThis.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
 }
 
 export function localDate(d = new Date()) {

@@ -25,6 +25,20 @@ export async function saveEntry(entry, label) {
   return entry;
 }
 
+// Buchung löschen, mit „Rückgängig“. Holt die gespeicherte Fassung, damit beim
+// Wiederherstellen keine angezeigten Schätzungen mitgespeichert werden.
+export async function removeEntry(id) {
+  const e = await db.getEntry(id);
+  if (!e) return;
+  await db.deleteEntry(id);
+  toast(`${e.snap.name} gelöscht`, 'Rückgängig', async () => {
+    await db.putEntry(e);
+    toast(`${e.snap.name} wiederhergestellt`);
+    refresh();
+  });
+  refresh();
+}
+
 export async function bookPurchase(product, now = new Date()) {
   const { per100, refName } = await profileOf(product);
   return saveEntry(makeEntry({ type: 'purchase', product, per100, refName, now }));

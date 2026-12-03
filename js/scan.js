@@ -89,12 +89,22 @@ export async function handleCode(code) {
     const product = await db.getProduct(code);
     if (product) {
       if (product.ignored) {
-        beep(true);
+        beep(false);
         toast(`Ignoriert: ${product.name}`, 'Bearbeiten', () => openProductForm(product, 'edit'));
         return;
       }
       await bookPurchase(product);
       return;
+    }
+
+    // Frischetheke / Waage: jede Packung hat einen eigenen Code
+    if (isInStoreCode(code)) {
+      beep(true);
+      const choice = await ask('Dieser Barcode kommt von der Waage oder Frischetheke im Laden (beginnt mit 2). ' +
+        'Darin stecken meist Preis oder Gewicht, deshalb hat jede Packung einen anderen Code. ' +
+        'Am besten als Lebensmittel ohne Barcode eintragen (Name suchen, Gewicht vom Etikett).',
+      { ok: 'Ohne Barcode eintragen', cancel: 'Trotzdem als Produkt' });
+      if (choice) { goLoose(); return; }
     }
 
     // Unbekannt: bei Open Food Facts nachsehen
@@ -110,6 +120,19 @@ export async function handleCode(code) {
   } finally {
     busy = false;
   }
+}
+
+// Ladeninterne Codes (GS1-Präfix 20–29): EAN-13 und EAN-8, die mit 2 beginnen.
+// Waage, Frischetheke, Bäcker im Laden. Bei Open Food Facts nicht sinnvoll.
+export function isInStoreCode(code) {
+  return /^2\d{12}$/.test(code) || /^2\d{7}$/.test(code);
+}
+
+// Zum Tab „Eintragen → Ohne Barcode“ und ins Suchfeld
+function goLoose() {
+  document.querySelector('.tabs button[data-view=add]').click();
+  document.querySelector('[data-seg=loose]').click();
+  setTimeout(() => $('#loose-search').focus(), 50);
 }
 
 // Daten und Hinweis fürs Produktformular aus der Antwort von Open Food Facts

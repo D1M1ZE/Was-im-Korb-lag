@@ -12,16 +12,18 @@ Schritte 1–4 aus dem Plan sind fertig:
 - **Scannen:** Barcode per Kamera (ZXing, ohne Google-Dienste, läuft auch auf GrapheneOS) oder eintippen.
   Bekannte Produkte werden sofort gebucht, mit „Rückgängig“.
 - **Unbekannte Produkte:** Abfrage bei Open Food Facts mit Kontrollformular; fehlen Daten oder gibt es
-  keine Verbindung, werden Name, Gramm und kcal abgefragt. Multipacks werden erkannt.
+  keine Verbindung, werden Name, Gramm und kcal abgefragt. Multipacks werden erkannt. Barcodes von
+  Waage/Frischetheke (beginnen mit 2, jede Packung anders) führen zu „Ohne Barcode“.
 - **Ohne Barcode** (Obst, Gemüse, Metzger, Bäcker): Suche in allen 7.140 Lebensmitteln des
   Bundeslebensmittelschlüssels, Gramm eingeben. Der essbare Anteil (Knochen, Schale) ist vorbelegt
   und änderbar. Benutzte Einträge landen unter „Meine“.
 - **Auswärts:** Favoriten wie „Kantine Mittag“. Optional angeben, was es gab (Gerichte und Beilagen aus
   dem BLS mit Portionsgröße), auch nachträglich. Die App lernt daraus (siehe unten).
-- **Weggeworfen:** Restgewicht eingeben, wird mit den Werten des letzten Kaufs abgezogen. Warnt, wenn
-  mehr eingegeben wird als gekauft (Tippfehler).
+- **Weggeworfen** (auch Verschenktes): Restgewicht eingeben, wird mit den Werten des letzten Kaufs
+  abgezogen. Warnt, wenn mehr eingegeben wird als gekauft (Tippfehler).
 - **Vorrat:** Großpackungen (5 kg Reis, Kasten Saft) im Produkt als „reicht etwa N Tage“ markieren.
   Die Auswertung verteilt die kcal dann über diese Tage statt alles auf den Einkaufstag zu legen.
+  Weggeworfenes von einem laufenden Vorrat wird auf dessen restliche Tage verteilt.
 - **Gewicht:** in der Auswertung eintragen (z. B. einmal pro Woche). Die App zeigt den Trend in
   kg pro Woche und schätzt nach einigen Wochen den eigenen Verbrauch:
   Ø gegessen − Gewichtsänderung × 7700 kcal/kg.
@@ -38,7 +40,8 @@ Schritte 1–4 aus dem Plan sind fertig:
   Nährwerte als Durchschnitt pro Tag. In den ersten 14 Tagen weist die App darauf hin, dass die Werte zu
   niedrig sind (Vorräte von vor dem ersten Scan fehlen).
 - **Buchungen** (Tab „Verlauf“, Bereich „Buchungen“): alles nach Tagen. Antippen zum Ändern von Datum,
-  Uhrzeit und Menge oder zum Löschen. So lässt sich auch nachtragen, z. B. die Kantine von gestern.
+  Uhrzeit und Menge oder zum Löschen (mit „Rückgängig“). So lässt sich auch nachtragen, z. B. die
+  Kantine von gestern. Gezeigt werden die letzten 30 Tage, ältere über „Ältere anzeigen“.
 - **Zum Testen** (im Daten-Dialog): Beispieldaten hinzufügen und wieder entfernen, alle Buchungen löschen,
   alles zurücksetzen.
 - **Daten & Backup** (Knopf oben rechts): Backup als JSON-Datei speichern oder teilen, Backup wieder

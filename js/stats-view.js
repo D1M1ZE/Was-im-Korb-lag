@@ -174,7 +174,7 @@ export async function renderStats() {
   const shown = stTopAll ? s.top.slice(0, 50) : s.top.slice(0, 10);
   const tMax = s.top.length ? s.top[0].kcal : 1;
   shown.forEach((p, i) => {
-    const how = p.type === 'meal' ? `${p.count}× auswärts` : `${p.count}× gekauft`;
+    const how = stats.howBought(p);
     const sub = [how, p.wasteKcal > 0 ? `−${fmt(p.wasteKcal)} weggew.` : null, `${pct(p.share)}`].filter(Boolean).join(' · ');
     tp.appendChild(hbar({
       label: `${i + 1}. ${p.name}`, sub: `· ${sub}`,
@@ -201,7 +201,7 @@ export async function renderStats() {
     al.appendChild(at);
     const aMax = s.alcohol.top.length ? s.alcohol.top[0].kcal : 1;
     for (const p of s.alcohol.top.slice(0, 5)) {
-      al.appendChild(hbar({ label: p.name, sub: `· ${p.count}×`, value: p.kcal, max: aMax, text: `${fmt(p.kcal)} kcal`, cls: 'alc' }));
+      al.appendChild(hbar({ label: p.name, sub: `· ${stats.howBought(p)}`, value: p.kcal, max: aMax, text: `${fmt(p.kcal)} kcal`, cls: 'alc' }));
     }
   }
 

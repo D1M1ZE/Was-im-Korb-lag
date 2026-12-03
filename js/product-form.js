@@ -4,7 +4,7 @@ import * as db from './db.js';
 import * as refdb from './refdb.js';
 import { parseMultipack } from './calc.js';
 import { NUTRIENTS, LABEL_KEYS, fmtAmount } from './nutrients.js';
-import { bookPurchase } from './booking.js';
+import { bookPurchase, lastPurchase } from './booking.js';
 import { pickRef } from './ref-picker.js';
 import { scanCooldown, rememberLater } from './scan.js';
 import { $, fmt, toast, refresh, ask } from './ui.js';
@@ -213,6 +213,23 @@ function readForm() {
   return p;
 }
 
+// Vorrat am Produkt geändert: auch für den letzten Einkauf übernehmen?
+// (Sonst gilt die Änderung erst ab dem nächsten Einkauf.)
+async function offerSpreadForLast(p) {
+  const last = await lastPurchase(p.id);
+  if (!last || (last.snap.spreadDays || null) === (p.spreadDays || null)) return;
+  const when = new Date(last.ts).toLocaleDateString('de-DE');
+  const text = p.spreadDays
+    ? `Auch den letzten Einkauf vom ${when} auf ${p.spreadDays} Tage verteilen?`
+    : `Beim letzten Einkauf vom ${when} die Verteilung auf ${last.snap.spreadDays} Tage auch entfernen?`;
+  if (!(await ask(text, { ok: 'Ja', cancel: 'Nur künftige' }))) return;
+  const snap = { ...last.snap };
+  if (p.spreadDays) snap.spreadDays = p.spreadDays;
+  else delete snap.spreadDays;
+  await db.putEntry({ ...last, snap });
+  toast('Letzter Einkauf angepasst');
+}
+
 function closeForm() {
   dlg.close();
   formProduct = null;
@@ -225,12 +242,14 @@ form.addEventListener('submit', async (e) => {
   const invalid = [...form.elements].find((x) => x.willValidate && !x.closest('[hidden]') && !x.checkValidity());
   if (invalid) { invalid.reportValidity(); invalid.focus(); return; }
   const p = readForm();
+  const spreadBefore = formProduct.spreadDays || null;
   await db.putProduct(p);
   const mode = formMode;
   const onSaved = formOnSaved;
   closeForm();
   if (mode === 'new' && p.kind === 'barcode') await bookPurchase(p, formOpts.bookAt || new Date());
   else toast(`${p.name} gespeichert`);
+  if (mode === 'edit' && (p.spreadDays || null) !== spreadBefore) await offerSpreadForLast(p);
   refresh();
   if (onSaved) onSaved(p);
 });

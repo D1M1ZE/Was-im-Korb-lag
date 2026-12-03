@@ -179,7 +179,8 @@ async function importBackup(file) {
     }
     const when = new Date(data.exportedAt).toLocaleDateString('de-DE');
     const msg = `Backup vom ${when} einspielen?\n\n` +
-      `• ${s.entriesNew} neue Buchungen` + (s.entriesSkipped ? ` (${s.entriesSkipped} schon vorhanden)` : '') + '\n' +
+      `• ${s.entriesNew} neue Buchungen` + (s.entriesSkipped ? ` (${s.entriesSkipped} schon vorhanden)` : '') +
+      (s.entriesDeleted ? `, ${s.entriesDeleted} hier gelöschte bleiben gelöscht` : '') + '\n' +
       `• ${s.productsNew} neue Produkte` + (s.productsUpdated ? `, ${s.productsUpdated} aktualisiert` : '') + '\n' +
       (s.weightsNew ? `• ${s.weightsNew} Gewichtsangaben\n` : '') + '\n' +
       'Vorhandenes bleibt erhalten.';
@@ -209,7 +210,7 @@ export async function checkBackupReminder() {
 
 async function appVersion() {
   try {
-    const k = (await caches.keys()).find((x) => x.startsWith('korb-'));
+    const k = (await caches.keys()).find((x) => /^korb-v\d/.test(x));
     return k ? k.slice(5) : 'ohne Offline-Speicher';
   } catch (_) { return 'unbekannt'; }
 }
