@@ -50,6 +50,15 @@ export function whenFrom(input, base) {
   return d;
 }
 
+// Fehlermeldung direkt am Feld (auch wenn das Feld formal gültig ist, z. B. 0).
+// Verschwindet bei der nächsten Eingabe.
+export function complain(input, msg) {
+  input.setCustomValidity(msg);
+  input.addEventListener('input', () => input.setCustomValidity(''), { once: true });
+  input.reportValidity();
+  input.focus();
+}
+
 // ---------------------------------------------------------------- Toast & Feedback
 
 let toastTimer = null;

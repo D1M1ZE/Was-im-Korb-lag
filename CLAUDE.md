@@ -30,7 +30,12 @@ an Claude für Ernährungstipps.
 - Oben rechts **Ø kcal/Tag der letzten 28 Tage** (statt „heute“), `*` = Anlaufphase, antippen = Auswertung.
 - **Vorrat:** Produkt-Feld `spreadDays` („reicht etwa N Tage“), Buchung merkt es in `snap.spreadDays`,
   an der Buchung änderbar. `spreadEntries()` (js/stats.js) verteilt kcal/Nährwerte in Auswertung, Ø oben
-  und Zusammenfassung; Teile tragen `part`/`parts`, Tage nach heute zählen nicht. Verlauf und CSV bleiben roh.
+  und Zusammenfassung; Teile tragen `part`/`parts`/`spreadFrom`, Tage nach heute zählen nicht. Verlauf und
+  CSV bleiben roh. Weggeworfenes von einem laufenden Vorrat wird auf dessen Resttage verteilt. Top-Produkte
+  zeigen „Vorrat vom TT.MM.“ (`howBought`), wenn der Kauf vor dem Zeitraum lag. Vorrat am Produkt ändern →
+  Rückfrage, ob es auch für den letzten Einkauf gilt.
+- **Frischetheke/Waage:** Barcodes mit Präfix 2 (EAN-13/EAN-8, `isInStoreCode` in scan.js) → Rückfrage,
+  dann Tab „Ohne Barcode“ (oder trotzdem als Produkt). Bekannte Produkte werden normal gebucht.
 - **Gewicht:** Store `weights` (`{date, kg, ts}`, ein Wert pro Tag, IndexedDB-Version 2). Karte in der
   Auswertung: letzter Wert, Trend (Regressionsgerade, `weightTrend`), SVG-Kurve, Liste. Geschätzter
   Verbrauch (`energyEstimate`) = Ø gegessen − Steigung × 7700, erst nach Anlaufphase und ab 21 Tagen Abstand.
@@ -41,7 +46,8 @@ an Claude für Ernährungstipps.
   Top 15, Alkohol, Auswärts, Nährstoff-Tabelle, Grenzen. Kopieren / Teilen / als `.md`.
 - **Später nachsehen:** offline gescannte Barcodes in `meta.pending` (`[{code, ts}]`), Hinweis im Scan-Tab,
   gebucht mit Scan-Zeitpunkt (`openProductForm(..., { bookAt })`).
-- Tab „Verlauf“ mit Bereichen **Buchungen** (Standard; jede Buchung antippen → Datum/Uhrzeit, Gramm,
+- Tab „Verlauf“ mit Bereichen **Buchungen** (Standard, letzte 30 Tage + „Ältere anzeigen“; Löschen
+  immer mit „Rückgängig“ über `removeEntry` in booking.js; jede Buchung antippen → Datum/Uhrzeit, Gramm,
   essbarer Anteil ändern oder löschen; Kantine → Mahlzeit-Dialog mit Datum/Uhrzeit und Löschen) und
   **Auswertung**. Auswertung: Zeitraum-Chips 7/28 (Standard)/90/
   Gesamt/Eigener (von–bis), Kacheln Ø kcal/Tag und Ø ohne Alkohol, Zusammensetzung nach Art, kcal pro
@@ -58,6 +64,8 @@ an Claude für Ernährungstipps.
 - Neue Version des Service Workers wartet (kein `skipWaiting` beim Installieren); Toast „Neue Version
   verfügbar – Aktualisieren“ bzw. Knopf im Daten-Dialog schickt `skipWaiting`, danach lädt die Seite neu.
   Beim Zurückkehren in die App `reg.update()`.
+- Eingaben, die formal gültig sind, aber nicht passen (0 g, leere kcal): `complain(input, text)` in ui.js
+  zeigt die Meldung am Feld (sonst brach die App still ab).
 - Eigener Rückfrage-Dialog `ask()` (js/ui.js) statt `confirm()`. Toasts wandern in den obersten offenen
   Dialog, sonst wären sie dahinter nicht antippbar.
 
@@ -65,7 +73,9 @@ an Claude für Ernährungstipps.
 
 1. **Schritt 5 – Feinschliff, Test auf dem echten Handy.** Erste Rückmeldungen (Kantine „unsichtbar“ im
    Verlauf, Buchungen nicht änderbar, Tastatur springt auf, Testwerkzeuge fehlen) sind umgesetzt, ebenso
-   die Verbesserungsliste aus der Durchsicht (Gewicht, Vorrat, Richtwerte, Zusammenfassung, Aufteilung).
+   die Verbesserungsliste aus der Durchsicht (Gewicht, Vorrat, Richtwerte, Zusammenfassung, Aufteilung)
+   und die zweite Durchsicht (Vorrat + Wegwerfen, feste Buchungs-Kennung fürs Backup, Frischetheke,
+   Rückgängig überall, Meldungen statt stillem Abbruch, Verlauf in 30-Tage-Schritten, eigener Daten-Cache).
    Auf dem Handy prüfen: Update-Ablauf (einmalig App ganz schließen, weil die alte Version noch sofort
    umschaltet), Kopieren/Teilen der Zusammenfassung, Gewicht-Dialog.
 2. Änderungen jeweils per PR nach `main` bringen (GitHub Pages zeigt `main`).
@@ -114,6 +124,10 @@ an Claude für Ernährungstipps.
   vorhanden bei gleichem `ts|type|productId` – absichtlich ohne kcal, damit nachträglich ergänzte
   Kantinen-Mahlzeiten nicht doppelt kommen. Produkte: neueres `updatedAt` gewinnt; unveränderte
   Standard-Favoriten (`seeded`, `createdAt === updatedAt`) verlieren gegen das Backup (Handywechsel).
+  Seit IndexedDB-Version 3 hat jede Buchung eine feste Kennung `uid` (alte bekommen sie beim Update);
+  erkannt wird zuerst daran, sonst am alten Schlüssel – so doppelt nichts, wenn die Uhrzeit geändert
+  wurde. Gelöschte uids stehen in meta `deleted` (nicht bei Beispieldaten) und kommen beim Einspielen
+  nicht zurück; die Liste wird zusammengeführt (nur uids, die es hier nicht gibt).
   `lastBackup`/`backupNag` gehören zum Gerät und werden nicht mitgesichert. Gewicht (`weights`, seit
   Dezember 2026 im Backup, Format bleibt 1): fehlende Tage kommen dazu, bei gleichem Tag gewinnt neueres `ts`.
 - **CSV für Claude:** Komma-getrennt, Punkt als Dezimalzeichen, UTF-8 mit BOM; Weggeworfenes mit
@@ -147,7 +161,7 @@ an Claude für Ernährungstipps.
 | `js/calc.js` | reine Rechenfunktionen: `profileFor`, `makeEntry`, `makeMeal`, `totals`, `withEstimates` |
 | `js/nutrients.js` | Katalog der 40 Nährwerte (Schlüssel, Name, Einheit, Gruppe, OFF-Feld) |
 | `js/refdb.js` | BLS laden, Suche mit Rangfolge (`mode`: shop/dish/all), OFF-Kategorien → BLS |
-| `js/db.js` | IndexedDB `korb` (Version 2): Stores `products`, `entries`, `meta`, `weights` |
+| `js/db.js` | IndexedDB `korb` (Version 3): Stores `products`, `entries`, `meta`, `weights`; Löschen merkt `deleted` |
 | `js/stats.js` | reine Funktionen: `periodStats`, `rangeFor`, `inRampUp`, Wochen/KW, `spreadEntries`, `weightTrend`, `energyEstimate` |
 | `js/demo.js` | Beispieldaten für die Testphase (`demoEntries`, reproduzierbar) |
 | `js/backup.js` | reine Funktionen: Backup bauen/prüfen (`parseBackup`), `planImport`, `toCSV`, Erinnerung |
@@ -155,7 +169,7 @@ an Claude für Ernährungstipps.
 | `js/scanner.js` | Kamera + Decodier-Schleife, Prüfziffer |
 | `data/bls.json` | BLS kompakt (`keys` + `[code, name, werte[], essbar?]`), ~1,8 MB |
 | `tools/gen_bls.py` | erzeugt `data/bls.json` aus `BLS_4_0_Daten_2025_DE.xlsx` (nicht im Repo; blsdb.de/download) |
-| `sw.js` | Service Worker, Cache-first (nur eigener Cache). **Nach jeder Änderung an App-Dateien `node tools/sw-version.mjs --write`** (Fingerabdruck `HASH`, erhöht `VERSION`); der Unit-Test prüft das und ob jede `js/*.js` in `FILES` steht |
+| `sw.js` | Service Worker, Cache-first (nur eigener Cache). **Nach jeder Änderung an App-Dateien `node tools/sw-version.mjs --write`** (Fingerabdruck `HASH`, erhöht `VERSION`); der Unit-Test prüft das und ob jede `js/*.js` in `FILES` steht. `data/bls.json` steht in `DATA_FILES` und liegt im eigenen Speicher `korb-data-<DATA_HASH>`, wird also nur bei Änderung neu geladen |
 
 **Datenmodell (Kurzform)**
 - Produkt: `{ id, kind: 'barcode'|'loose'|'meal', name, brand, grams, drainedGrams, edible (0–1),

@@ -8,7 +8,7 @@
 //     man einfach aufsummieren kann.
 
 import { NUTRIENTS } from './nutrients.js';
-import { TYPES, sign } from './calc.js';
+import { TYPES, sign, newUid } from './calc.js';
 
 export const APP_ID = 'was-im-korb-lag';
 export const FORMAT = 1;
@@ -64,8 +64,14 @@ export function parseBackup(text) {
 }
 
 // Erkennungsmerkmal einer Buchung (unabhängig von der Nummer in der Datenbank).
+// Ältere Buchungen ohne feste Kennung (uid) werden daran erkannt.
 export function entryKey(e) {
   return `${e.ts}|${e.type}|${e.productId}`;
+}
+
+function deletedOf(meta) {
+  const m = (meta || []).find((x) => x.key === 'deleted');
+  return m && Array.isArray(m.value) ? m.value : [];
 }
 
 function untouchedDefault(p) {
@@ -75,19 +81,28 @@ function untouchedDefault(p) {
 // Plant das Einspielen eines Backups in die vorhandenen Daten (zusammenführen,
 // nichts wird gelöscht):
 //   - Buchungen, die es schon gibt, bleiben wie sie sind; fehlende kommen dazu.
+//     Erkannt an der festen Kennung (uid), bei älteren an Zeitpunkt/Art/Produkt.
+//     Auf diesem Gerät gelöschte Buchungen kommen nicht zurück.
 //   - Produkte: das zuletzt geänderte gewinnt. Unveränderte Standard-Favoriten
 //     (beim ersten Start angelegt) verlieren immer gegen das Backup.
 //   - Einstellungen: nur fehlende kommen dazu.
 //   - Gewicht: ein Wert pro Tag; fehlende Tage kommen dazu, sonst gewinnt der neuere.
 export function planImport(backup, existing) {
   const have = new Set(existing.entries.map(entryKey));
+  const haveUid = new Set(existing.entries.map((e) => e.uid).filter(Boolean));
+  const deletedHere = deletedOf(existing.meta);
+  const gone = new Set(deletedHere);
   const entries = [];
+  let entriesDeleted = 0;
   for (const e of backup.entries) {
+    if (e.uid && gone.has(e.uid)) { entriesDeleted++; continue; }
     const k = entryKey(e);
-    if (have.has(k)) continue;
+    if ((e.uid && haveUid.has(e.uid)) || have.has(k)) continue;
     have.add(k);
     const copy = { ...e };
     delete copy.id; // neue Nummer vergeben, sonst würden vorhandene überschrieben
+    if (!copy.uid) copy.uid = newUid();
+    haveUid.add(copy.uid);
     entries.push(copy);
   }
   const byId = new Map(existing.products.map((p) => [p.id, p]));
@@ -99,7 +114,12 @@ export function planImport(backup, existing) {
     else if ((untouchedDefault(old) && p.updatedAt !== old.updatedAt) || (p.updatedAt || '') > (old.updatedAt || '')) { products.push(p); productsUpdated++; }
   }
   const haveMeta = new Set((existing.meta || []).map((m) => m.key));
-  const meta = backup.meta.filter((m) => !haveMeta.has(m.key));
+  const meta = backup.meta.filter((m) => m.key !== 'deleted' && !haveMeta.has(m.key));
+  // Liste gelöschter Buchungen zusammenführen (für den nächsten Handywechsel)
+  // (nur uids, die es hier nicht mehr gibt: Vorhandenes bleibt gültig)
+  const existingUids = new Set(existing.entries.map((e) => e.uid).filter(Boolean));
+  const deletedThere = deletedOf(backup.meta).filter((u) => !gone.has(u) && !existingUids.has(u));
+  if (deletedThere.length) meta.push({ key: 'deleted', value: [...deletedHere, ...deletedThere] });
   const wByDate = new Map((existing.weights || []).map((w) => [w.date, w]));
   const weights = (backup.weights || []).filter((w) => {
     const old = wByDate.get(w.date);
@@ -109,7 +129,8 @@ export function planImport(backup, existing) {
     entries, products, meta, weights,
     summary: {
       entriesNew: entries.length,
-      entriesSkipped: backup.entries.length - entries.length,
+      entriesSkipped: backup.entries.length - entries.length - entriesDeleted,
+      entriesDeleted,
       productsNew: products.length - productsUpdated,
       productsUpdated,
       weightsNew: weights.length,

@@ -3,9 +3,9 @@
 import * as db from './db.js';
 import * as refdb from './refdb.js';
 import { kcalFor, makeMeal, mealProfiles, learnedKcal, LEARN_MIN } from './calc.js';
-import { saveEntry } from './booking.js';
+import { saveEntry, removeEntry } from './booking.js';
 import { pickRef } from './ref-picker.js';
-import { $, fmt, toast, refresh, toLocalInput, whenFrom, ask } from './ui.js';
+import { $, fmt, toast, refresh, toLocalInput, whenFrom, ask, complain } from './ui.js';
 
 const mlDlg = $('#meal-dialog');
 const mlForm = $('#meal-form');
@@ -156,7 +156,11 @@ mlForm.addEventListener('submit', async (e) => {
   const comps = ml.components.filter((c) => Number(c.grams) > 0);
   if (comps.some((c) => !c.per100)) { toast('Nährwertdatenbank nicht verfügbar (offline?)'); return; }
   const kcal = Number(mlForm.elements.kcal.value);
-  if (!comps.length && !(kcal > 0)) { mlForm.elements.kcal.reportValidity(); return; }
+  if (!comps.length && !(kcal > 0)) {
+    if (ml.components.length) toast('Bitte bei den Gerichten Gramm eintragen.');
+    else complain(mlForm.elements.kcal, 'Bitte geschätzte kcal eintragen.');
+    return;
+  }
   const when = whenFrom(mlForm.elements.when, ml.entry ? ml.entry.ts : new Date());
   if (!when) { mlForm.elements.when.reportValidity(); return; }
   const meal = makeMeal({ product: ml.product, kcal, components: comps, auto: !ml.kcalTouched, now: when });
@@ -180,8 +184,6 @@ $('#ml-delete').addEventListener('click', async () => {
   if (!e || !(await ask(`Buchung „${e.snap.name}" vom ${new Date(e.ts).toLocaleDateString('de-DE')} löschen?`, { ok: 'Löschen', danger: true }))) return;
   mlDlg.close();
   ml = null;
-  await db.deleteEntry(e.id);
-  toast('Gelöscht');
-  refresh();
+  await removeEntry(e.id);
 });
 mlDlg.addEventListener('cancel', () => { ml = null; });

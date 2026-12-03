@@ -1,6 +1,6 @@
 // Dialog: Menge eingeben (ohne Barcode, weggeworfen).
 
-import { $, ask } from './ui.js';
+import { $, ask, complain } from './ui.js';
 
 const amDlg = $('#amount-dialog');
 const amForm = $('#amount-form');
@@ -34,7 +34,7 @@ export function askAmount(opts) {
 amForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const v = Number(amForm.elements.value.value);
-  if (!(v > 0)) { amForm.elements.value.reportValidity(); return; }
+  if (!(v > 0)) { complain(amForm.elements.value, 'Bitte eine Menge über 0 eintragen.'); return; }
   const ed = $('#am-edible-label').hidden ? null
     : Math.min(Math.max(Number(amForm.elements.ediblePct.value) || 100, 1), 100) / 100;
   const h = amHandler;

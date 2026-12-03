@@ -435,6 +435,9 @@ const askOk = async (pg) => {
   await p5.waitForSelector('#product-dialog[open]');
   await p5.fill('#product-form [name=spreadDays]', '14');
   await p5.click('#pf-save');
+  await p5.waitForSelector('#ask-dialog[open]');
+  ok((await p5.textContent('#ask-text')).includes('Auch den letzten Einkauf vom'), 'Vorrat geändert: Rückfrage für den letzten Einkauf');
+  await p5.click('#ask-cancel');
   await p5.waitForTimeout(200);
   const sdProd = await p5.evaluate(async () => (await window.__korb.db.getProduct('4006381333931')).spreadDays);
   ok(sdProd === 14, 'Produkt: Vorrat reicht 14 Tage');
@@ -456,6 +459,39 @@ const askOk = async (pg) => {
   await p5.click('#toast-action');
   await p5.waitForFunction(() => document.querySelector('#dd-status').textContent.includes('Noch kein Backup'));
   ok(true, 'Backup zurückgenommen: Status wieder „Noch kein Backup“');
+  await p5.click('#dd-close');
+  // Löschen über ✕ in der Liste: mit „Rückgängig“
+  const cnt5 = () => p5.evaluate(async () => (await window.__korb.db.allEntries()).length);
+  const before5 = await cnt5();
+  await p5.click('[data-view=history]');
+  await p5.click('[data-hseg=days]');
+  await p5.click('#history li button[aria-label="Buchung löschen"]');
+  await askOk(p5);
+  await p5.waitForTimeout(200);
+  const afterDel = await cnt5();
+  ok((await p5.textContent('#toast-action')) === 'Rückgängig', '✕ löscht mit „Rückgängig“');
+  await p5.click('#toast-action');
+  await p5.waitForTimeout(200);
+  ok(afterDel === before5 - 1 && (await cnt5()) === before5, 'Rückgängig stellt die Buchung wieder her');
+  // Auswärts ohne kcal: Meldung statt stillem Abbruch
+  await p5.click('[data-view=add]');
+  await p5.click('[data-seg=meal]');
+  await p5.click('#meal-list li:has-text("Kantine Mittag")');
+  await p5.waitForSelector('#meal-dialog[open]');
+  await p5.fill('#meal-form [name=kcal]', '');
+  await p5.click('#ml-ok');
+  await p5.waitForTimeout(200);
+  const vmsg = await p5.$eval('#meal-form [name=kcal]', (x) => x.validationMessage);
+  ok(vmsg.includes('kcal') && await p5.isVisible('#meal-dialog') && (await cnt5()) === before5, 'Auswärts ohne kcal: Meldung, nichts gebucht');
+  await p5.click('#ml-cancel');
+  // Barcode von der Frischetheke (beginnt mit 2) → ohne Barcode eintragen
+  await p5.click('[data-view=scan]');
+  await p5.fill('#manual-code', '2000000000008');
+  await p5.click('#manual-form button');
+  const storeMsg = await askOk(p5);
+  await p5.waitForTimeout(200);
+  ok(storeMsg.includes('Frischetheke') && await p5.isVisible('#seg-loose') && await p5.isVisible('#view-add'),
+    'Frischetheken-Barcode: Hinweis und Wechsel zu „Ohne Barcode“');
   await ctx5.close();
 
   // 13) Update des Service Workers: wartet, bis „Aktualisieren“ angetippt wird

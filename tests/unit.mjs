@@ -46,7 +46,7 @@ ok(t.coverage.vitC > 0.99, `Abdeckung Vitamin C mit Schätzung: ${(t.coverage.vi
 
 // Backup & Export
 const B = await import('../js/backup.js');
-const waste = { ...ek, type: 'waste', ts: '2026-11-02T18:00:00.000Z', date: '2026-11-02', snap: { ...ek.snap, name: 'Brot, "hell"' } };
+const waste = { ...ek, uid: 'waste-1', type: 'waste', ts: '2026-11-02T18:00:00.000Z', date: '2026-11-02', snap: { ...ek.snap, name: 'Brot, "hell"' } };
 const all = [{ ...ek, id: 1 }, { ...e1, id: 2, ts: '2026-11-01T11:30:00.000Z' }, { ...g1, id: 3, ts: '2026-11-02T11:30:00.000Z' }, { ...waste, id: 4 }];
 // nachträglich ergänzte Mahlzeit (andere kcal) gilt beim Einspielen als dieselbe Buchung
 const edited = { ...all[2], kcal: 999, components: e1.components };
@@ -172,3 +172,29 @@ ok(/\| Salz \| [\d,]+ g \| höchstens 6 g \|/.test(txt) && txt.includes('für M�
 ok(txt.includes('## Gewicht') && txt.includes('Auswärts essen'), 'Gewicht und Auswärts-Abschnitt');
 ok(R.compare('zinc', 1.4, 'm', 2000, 0.07).status === 'unsure' && R.compare('protein', 50, 'm', 2000, 0.8).status === 'ok' &&
   Math.abs(R.compare('protein', 50, 'm', 2000, 0.8).projected - 62.5) < 1e-9, 'wenig erfasst: keine Bewertung; 80 % erfasst: hochgerechnet');
+
+// Vorrat und Wegwerfen: Weggeworfenes verteilt sich auf die restlichen Vorratstage
+const vReis = { type: 'purchase', productId: 'reis', date: '2026-11-01', ts: '2026-11-01T10:00:00Z', kcal: 4000, n: { kcal: 4000 }, snap: { name: 'Reis', spreadDays: 40 } };
+const vReisWeg = { type: 'waste', productId: 'reis', date: '2026-11-10', ts: '2026-11-10T10:00:00Z', kcal: 2000, n: { kcal: 2000 }, snap: { name: 'Reis' } };
+const rs = St.spreadEntries([vReis, vReisWeg]);
+const rsDay = (d) => St.periodStats(rs, d, d).total;
+ok(Math.abs(rsDay('2026-11-09') - 100) < 1e-9 && Math.abs(rsDay('2026-11-11') - (100 - 2000 / 31)) < 1e-9 && rsDay('2026-11-10') > 0,
+  'Wegwerfen vom Vorrat: auf 31 Resttage verteilt, kein negativer Tag');
+ok(Math.abs(St.periodStats(rs, '2026-11-01', '2026-12-10').total - 2000) < 1e-6, 'über den ganzen Vorrat: 4000 − 2000 kcal');
+const rTop = St.periodStats(rs, '2026-11-06', '2026-12-03').top[0];
+ok(rTop.count === 0 && St.howBought(rTop) === 'Vorrat vom 01.11.', 'Vorrat vor dem Zeitraum: „Vorrat vom 01.11.“ statt „0× gekauft“');
+ok(St.periodStats(St.spreadEntries([{ ...vReisWeg, date: '2026-12-20' }, vReis]), '2026-12-20', '2026-12-20').total === -2000,
+  'Wegwerfen nach Ende des Vorrats: normal abgezogen');
+
+// Backup mit fester Kennung (uid) und gelöschten Buchungen
+ok(typeof C.makeEntry({ type: 'purchase', product: pv, per100: pv.per100 }).uid === 'string', 'neue Buchung hat eine feste Kennung');
+const u1 = { uid: 'u1', type: 'purchase', productId: 'x', ts: '2026-11-01T10:00:00.000Z', date: '2026-11-01', snap: { name: 'X' }, kcal: 100, n: { kcal: 100 } };
+const u2 = { ...u1, uid: 'u2', ts: '2026-11-02T10:00:00.000Z', date: '2026-11-02' };
+const bkU = B.parseBackup(JSON.stringify(B.makeBackup({ products: [], entries: [u1, u2], meta: [{ key: 'deleted', value: ['u9'] }] })));
+const u1moved = { ...u1, ts: '2026-11-01T18:00:00.000Z' };
+const pU = B.planImport(bkU, { entries: [u1moved], products: [], meta: [{ key: 'deleted', value: ['u2'] }] });
+ok(pU.entries.length === 0 && pU.summary.entriesDeleted === 1 && pU.summary.entriesSkipped === 1,
+  'geänderte Uhrzeit: keine Doppelbuchung; hier gelöschte kommt nicht zurück');
+ok(pU.meta.some((m) => m.key === 'deleted' && m.value.includes('u2') && m.value.includes('u9')), 'Liste gelöschter Buchungen wird zusammengeführt');
+const pOld = B.planImport(B.parseBackup(JSON.stringify(B.makeBackup({ products: [], entries: [{ ...u1, uid: undefined }], meta: [] }))), { entries: [], products: [], meta: [] });
+ok(pOld.entries.length === 1 && typeof pOld.entries[0].uid === 'string', 'altes Backup ohne Kennung: bekommt beim Einspielen eine');

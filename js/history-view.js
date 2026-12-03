@@ -3,7 +3,8 @@
 import * as db from './db.js';
 import { sign, localDate, amountsFor, round1, withEstimates } from './calc.js';
 import { openMealForEntry } from './meal-dialog.js';
-import { $, fmt, li, emptyLi, toast, refresh, toLocalInput, whenFrom, ask } from './ui.js';
+import { removeEntry } from './booking.js';
+import { $, fmt, el, li, emptyLi, toast, refresh, toLocalInput, whenFrom, ask, complain } from './ui.js';
 
 function entrySub(e, withDate) {
   const d = new Date(e.ts);
@@ -38,9 +39,8 @@ function entryLi(e, withDate) {
 }
 
 async function deleteEntryAsk(e) {
-  if (!(await ask(`Buchung „${e.snap.name}" löschen?`, { ok: 'Löschen', danger: true }))) return;
-  await db.deleteEntry(e.id);
-  refresh();
+  if (!(await ask(`Buchung „${e.snap.name}" vom ${new Date(e.ts).toLocaleDateString('de-DE')} löschen?`, { ok: 'Löschen', danger: true }))) return;
+  await removeEntry(e.id);
 }
 
 // ================================================================ Buchung bearbeiten
@@ -94,7 +94,7 @@ edForm.elements.ediblePct.addEventListener('input', updateEntryPreview);
 edForm.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const { grams, edible } = readEntryForm();
-  if (!(grams > 0)) { edForm.elements.grams.reportValidity(); return; }
+  if (!(grams > 0)) { complain(edForm.elements.grams, 'Bitte Gramm über 0 eintragen.'); return; }
   const when = whenFrom(edForm.elements.when, edEntry.ts);
   if (!when) { edForm.elements.when.reportValidity(); return; }
   const e = { ...edEntry, snap: { ...edEntry.snap, edible } };
@@ -118,9 +118,7 @@ $('#ed-delete').addEventListener('click', async () => {
   if (!e || !(await ask(`Buchung „${e.snap.name}" vom ${new Date(e.ts).toLocaleDateString('de-DE')} löschen?`, { ok: 'Löschen', danger: true }))) return;
   edDlg.close();
   edEntry = null;
-  await db.deleteEntry(e.id);
-  toast(`${e.snap.name} gelöscht`, 'Rückgängig', async () => { await db.putEntry(e); refresh(); });
-  refresh();
+  await removeEntry(e.id);
 });
 edDlg.addEventListener('cancel', () => { edEntry = null; });
 
@@ -138,14 +136,28 @@ export function renderRecent(entries) {
   for (const e of recent) ul.appendChild(entryLi(e, true));
 }
 
+// Erst die letzten 30 Tage zeigen, sonst wird die Liste mit der Zeit sehr lang
+// und das Handy träge. „Ältere anzeigen“ holt jeweils 30 Tage dazu.
+const HISTORY_STEP = 30;
+let historyDays = HISTORY_STEP;
+let historySeq = 0;
+
 export async function renderHistory() {
   const box = $('#history');
-  const entries = withEstimates(await db.allEntries()).sort((a, b) => b.ts.localeCompare(a.ts));
+  const seq = ++historySeq;
+  const all = withEstimates(await db.allEntries()).sort((a, b) => b.ts.localeCompare(a.ts));
+  if (seq !== historySeq) return;
   box.replaceChildren();
-  if (!entries.length) {
+  if (!all.length) {
     box.innerHTML = '<p class="empty">Noch keine Buchungen.</p>';
     return;
   }
+  const d0 = new Date();
+  d0.setDate(d0.getDate() - (historyDays - 1));
+  const since = localDate(d0);
+  const entries = all.filter((e) => e.date >= since);
+  const older = all.length - entries.length;
+  if (!entries.length) box.appendChild(el('p', 'empty', `Keine Buchungen in den letzten ${historyDays} Tagen.`));
   const byDate = new Map();
   for (const e of entries) {
     if (!byDate.has(e.date)) byDate.set(e.date, []);
@@ -164,5 +176,12 @@ export async function renderHistory() {
     ul.className = 'list';
     for (const e of list) ul.appendChild(entryLi(e, false));
     box.appendChild(ul);
+  }
+  if (older) {
+    const b = el('button', 'secondary', `Ältere anzeigen (${fmt(older)} weitere Buchungen)`);
+    b.type = 'button';
+    b.id = 'history-more';
+    b.addEventListener('click', () => { historyDays += HISTORY_STEP; renderHistory(); });
+    box.appendChild(b);
   }
 }

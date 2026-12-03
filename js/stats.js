@@ -62,18 +62,59 @@ export function inRampUp(from, firstDate) {
 // auf so viele Tage verteilt, beginnend am Einkaufstag. Gibt neue Objekte zurück;
 // Teile tragen `part` (0, 1, …) und `parts`. Tage nach heute zählen in keinem
 // Zeitraum, der heute endet: Das ist noch nicht gegessen.
+//
+// Weggeworfenes von einem Vorrat (während der Vorrat noch läuft) wird ebenso
+// verteilt, und zwar auf die restlichen Tage des Vorrats ab dem Wegwerf-Tag.
+// Sonst würde der Tag des Wegwerfens stark negativ und die Tage danach zählten
+// weiter den vollen Anteil.
 export function spreadEntries(entries) {
-  const out = [];
+  const spreadDaysOf = (e) => Math.round(Number(e.snap && e.snap.spreadDays) || 0);
+  // Laufende Vorräte je Produkt, um Weggeworfenes zuzuordnen
+  const stocks = new Map();
   for (const e of entries) {
-    const days = Math.round(Number(e.snap && e.snap.spreadDays) || 0);
-    if (days < 2 || (e.type !== 'purchase' && e.type !== 'loose')) { out.push(e); continue; }
+    const days = spreadDaysOf(e);
+    if (days < 2 || (e.type !== 'purchase' && e.type !== 'loose')) continue;
+    if (!stocks.has(e.productId)) stocks.set(e.productId, []);
+    stocks.get(e.productId).push({ from: e.date, to: addDays(e.date, days - 1) });
+  }
+  const split = (e, from, days, spreadFrom) => {
     const n = {};
     for (const k in e.n || {}) n[k] = e.n[k] / days;
+    const parts = [];
     for (let i = 0; i < days; i++) {
-      out.push({ ...e, date: addDays(e.date, i), kcal: (e.kcal || 0) / days, n, part: i, parts: days });
+      parts.push({ ...e, date: addDays(from, i), kcal: (e.kcal || 0) / days, n, part: i, parts: days, spreadFrom });
     }
+    return parts;
+  };
+  const out = [];
+  for (const e of entries) {
+    const days = spreadDaysOf(e);
+    if (days >= 2 && (e.type === 'purchase' || e.type === 'loose')) {
+      out.push(...split(e, e.date, days, e.date));
+      continue;
+    }
+    if (e.type === 'waste' && stocks.has(e.productId)) {
+      // jüngster Vorrat, der am Wegwerf-Tag noch läuft
+      const stock = stocks.get(e.productId)
+        .filter((s) => s.from <= e.date && s.to >= e.date)
+        .sort((a, b) => b.from.localeCompare(a.from))[0];
+      const rest = stock ? dateRange(e.date, stock.to).length : 0;
+      if (rest >= 2) { out.push(...split(e, e.date, rest, stock.from)); continue; }
+    }
+    out.push(e);
   }
   return out;
+}
+
+// „3× gekauft“, „Vorrat vom 01.11.“ oder beides (Top-Produkte)
+export function howBought(p) {
+  const out = [];
+  if (p.count) out.push(`${p.count}× ${p.type === 'meal' ? 'auswärts' : 'gekauft'}`);
+  if (p.stockFrom) {
+    const [, m, d] = p.stockFrom.split('-');
+    out.push(`${p.count ? 'dazu ' : ''}Vorrat vom ${d}.${m}.`);
+  }
+  return out.join(', ');
 }
 
 // Hauptfunktion. `entries` sollten durch withEstimates() und spreadEntries() gelaufen sein.
@@ -122,12 +163,17 @@ export function periodStats(entries, from, to) {
     if (!prod.has(e.productId)) {
       prod.set(e.productId, {
         productId: e.productId, name: e.snap.name, brand: e.snap.brand || '', type: e.type,
-        isAlcohol: !!e.snap.isAlcohol, kcal: 0, count: 0, wasteKcal: 0,
+        isAlcohol: !!e.snap.isAlcohol, kcal: 0, count: 0, wasteKcal: 0, stockFrom: null,
       });
     }
     const p = prod.get(e.productId);
     if (e.type === 'waste') p.wasteKcal += e.kcal || 0;
-    else { if (!e.part) p.count++; p.type = e.type; p.name = e.snap.name; }
+    else {
+      if (!e.part) p.count++;
+      // Vorrat, der vor dem Zeitraum gekauft wurde: frühester Einkaufstag
+      else if (e.spreadFrom < from && (!p.stockFrom || e.spreadFrom < p.stockFrom)) p.stockFrom = e.spreadFrom;
+      p.type = e.type; p.name = e.snap.name;
+    }
     p.kcal += sign(e) * (e.kcal || 0);
   }
   const top = [...prod.values()]

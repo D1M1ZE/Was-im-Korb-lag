@@ -15,13 +15,20 @@ import { fileURLToPath } from 'url';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SW = path.join(ROOT, 'sw.js');
 
+function listOf(src, name) {
+  const list = src.match(new RegExp(`const ${name} = \\[([\\s\\S]*?)\\];`));
+  return list ? [...list[1].matchAll(/'([^']+)'/g)].map((m) => m[1]).filter((f) => f !== './') : [];
+}
+
+// files = alle App-Dateien (auch Daten), data = nur die großen Daten (eigener Speicher)
 function read() {
   const src = fs.readFileSync(SW, 'utf8');
-  const list = src.match(/const FILES = \[([\s\S]*?)\];/);
-  const files = [...list[1].matchAll(/'([^']+)'/g)].map((m) => m[1]).filter((f) => f !== './');
+  const data = listOf(src, 'DATA_FILES');
+  const files = [...listOf(src, 'FILES'), ...data];
   const version = Number((src.match(/const VERSION = 'v(\d+)'/) || [])[1]);
   const hash = (src.match(/const HASH = '([0-9a-f]*)'/) || [])[1] || '';
-  return { src, files, version, hash };
+  const dataHash = (src.match(/const DATA_HASH = '([0-9a-f]*)'/) || [])[1] || '';
+  return { src, files, data, version, hash, dataHash };
 }
 
 function fingerprint(files) {
@@ -35,24 +42,26 @@ function fingerprint(files) {
 
 // Gibt eine Liste von Problemen zurück (leer = alles gut).
 export function check() {
-  const { files, hash } = read();
+  const { files, data, hash, dataHash } = read();
   const problems = [];
   const js = fs.readdirSync(path.join(ROOT, 'js')).filter((f) => f.endsWith('.js')).map((f) => 'js/' + f);
   for (const f of js) if (!files.includes(f)) problems.push(`${f} fehlt in der Liste FILES in sw.js`);
   for (const f of files) if (!fs.existsSync(path.join(ROOT, f))) problems.push(`${f} steht in sw.js, gibt es aber nicht`);
-  if (!problems.length && fingerprint(files) !== hash) {
+  if (!problems.length && (fingerprint(files) !== hash || fingerprint(data) !== dataHash)) {
     problems.push('App-Dateien geändert, aber Version nicht erhöht: node tools/sw-version.mjs --write');
   }
   return problems;
 }
 
 function write() {
-  const { src, files, version, hash } = read();
+  const { src, files, data, version, hash, dataHash } = read();
   const now = fingerprint(files);
-  if (now === hash) { console.log(`Unverändert, Version bleibt v${version}.`); return; }
+  const dataNow = fingerprint(data);
+  if (now === hash && dataNow === dataHash) { console.log(`Unverändert, Version bleibt v${version}.`); return; }
   const out = src
     .replace(/const VERSION = 'v\d+'/, `const VERSION = 'v${version + 1}'`)
-    .replace(/const HASH = '[0-9a-f]*'/, `const HASH = '${now}'`);
+    .replace(/const HASH = '[0-9a-f]*'/, `const HASH = '${now}'`)
+    .replace(/const DATA_HASH = '[0-9a-f]*'/, `const DATA_HASH = '${dataNow}'`);
   fs.writeFileSync(SW, out);
   console.log(`Version v${version + 1} (Fingerabdruck ${now}).`);
 }
