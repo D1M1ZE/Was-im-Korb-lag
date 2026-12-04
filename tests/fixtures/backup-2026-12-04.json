@@ -1,0 +1,320 @@
+{
+ "app": "was-im-korb-lag",
+ "format": 1,
+ "exportedAt": "2026-12-04T08:00:00.000Z",
+ "counts": {
+  "products": 5,
+  "entries": 7,
+  "weights": 2
+ },
+ "products": [
+  {
+   "id": "4006381333931",
+   "kind": "barcode",
+   "name": "Steinofen-Pizza",
+   "brand": "Test",
+   "grams": 350,
+   "edible": 1,
+   "per100": {
+    "kcal": 250,
+    "fat": 10,
+    "protein": 9,
+    "salt": 1.2
+   },
+   "refId": null,
+   "createdAt": "2026-12-01T10:00:00.000Z",
+   "updatedAt": "2026-12-01T10:00:00.000Z"
+  },
+  {
+   "id": "4000000000001",
+   "kind": "barcode",
+   "name": "Reis 5 kg",
+   "grams": 5000,
+   "edible": 1,
+   "spreadDays": 40,
+   "per100": {
+    "kcal": 350,
+    "carbs": 78,
+    "protein": 7
+   },
+   "createdAt": "2026-12-01T10:00:00.000Z",
+   "updatedAt": "2026-12-01T10:00:00.000Z"
+  },
+  {
+   "id": "loose:bls:F503100",
+   "kind": "loose",
+   "name": "Banane roh",
+   "refId": "bls:F503100",
+   "edible": 0.64,
+   "per100": {},
+   "createdAt": "2026-12-01T10:00:00.000Z",
+   "updatedAt": "2026-12-01T10:00:00.000Z"
+  },
+  {
+   "id": "4000000000002",
+   "kind": "barcode",
+   "name": "Pils 0,5 l",
+   "grams": 500,
+   "edible": 1,
+   "alcoholVol": 4.9,
+   "isAlcohol": true,
+   "per100": {
+    "kcal": 43
+   },
+   "createdAt": "2026-12-01T10:00:00.000Z",
+   "updatedAt": "2026-12-01T10:00:00.000Z"
+  },
+  {
+   "id": "meal:default0",
+   "kind": "meal",
+   "name": "Kantine Mittag",
+   "portionKcal": 700,
+   "per100": {},
+   "edible": 1,
+   "seeded": true,
+   "createdAt": "2026-11-30T10:00:00.000Z",
+   "updatedAt": "2026-11-30T10:00:00.000Z"
+  }
+ ],
+ "entries": [
+  {
+   "type": "purchase",
+   "productId": "4006381333931",
+   "ts": "2026-12-01T17:00:00.000Z",
+   "date": "2026-12-01",
+   "snap": {
+    "name": "Steinofen-Pizza",
+    "brand": "Test",
+    "kind": "barcode",
+    "edible": 1,
+    "isAlcohol": false,
+    "refName": "",
+    "per100": {
+     "kcal": 250,
+     "fat": 10,
+     "protein": 9,
+     "salt": 1.2,
+     "sodium": 480
+    }
+   },
+   "grams": 350,
+   "n": {
+    "kcal": 875,
+    "fat": 35,
+    "protein": 31.5,
+    "salt": 4.2,
+    "sodium": 1680
+   },
+   "kcal": 875,
+   "id": 1
+  },
+  {
+   "uid": "fixture-2",
+   "type": "purchase",
+   "productId": "4000000000001",
+   "ts": "2026-12-01T17:01:00.000Z",
+   "date": "2026-12-01",
+   "snap": {
+    "name": "Reis 5 kg",
+    "brand": "",
+    "kind": "barcode",
+    "edible": 1,
+    "isAlcohol": false,
+    "refName": "",
+    "spreadDays": 40,
+    "per100": {
+     "kcal": 350,
+     "carbs": 78,
+     "protein": 7
+    }
+   },
+   "grams": 5000,
+   "n": {
+    "kcal": 17500,
+    "carbs": 3900,
+    "protein": 350
+   },
+   "kcal": 17500,
+   "id": 2
+  },
+  {
+   "uid": "fixture-3",
+   "type": "loose",
+   "productId": "loose:bls:F503100",
+   "ts": "2026-12-02T09:00:00.000Z",
+   "date": "2026-12-02",
+   "snap": {
+    "name": "Banane roh",
+    "brand": "",
+    "kind": "loose",
+    "edible": 0.64,
+    "isAlcohol": false,
+    "refName": "Banane roh",
+    "per100": {
+     "kcal": 93,
+     "carbs": 20,
+     "potassium": 367
+    }
+   },
+   "grams": 1000,
+   "n": {
+    "kcal": 595.2,
+    "carbs": 128,
+    "potassium": 2348.8
+   },
+   "kcal": 595.2,
+   "id": 3
+  },
+  {
+   "uid": "fixture-4",
+   "type": "purchase",
+   "productId": "4000000000002",
+   "ts": "2026-12-02T18:00:00.000Z",
+   "date": "2026-12-02",
+   "snap": {
+    "name": "Pils 0,5 l",
+    "brand": "",
+    "kind": "barcode",
+    "edible": 1,
+    "isAlcohol": true,
+    "refName": "",
+    "per100": {
+     "kcal": 43,
+     "alcohol": 3.87
+    }
+   },
+   "grams": 500,
+   "n": {
+    "kcal": 215,
+    "alcohol": 19.35
+   },
+   "kcal": 215,
+   "id": 4
+  },
+  {
+   "uid": "fixture-5",
+   "type": "waste",
+   "productId": "4006381333931",
+   "ts": "2026-12-03T20:00:00.000Z",
+   "date": "2026-12-03",
+   "snap": {
+    "name": "Steinofen-Pizza",
+    "brand": "Test",
+    "kind": "barcode",
+    "edible": 1,
+    "isAlcohol": false,
+    "refName": "",
+    "per100": {
+     "kcal": 250,
+     "fat": 10,
+     "protein": 9,
+     "salt": 1.2,
+     "sodium": 480
+    }
+   },
+   "grams": 100,
+   "n": {
+    "kcal": 250,
+    "fat": 10,
+    "protein": 9,
+    "salt": 1.2,
+    "sodium": 480
+   },
+   "kcal": 250,
+   "id": 5
+  },
+  {
+   "uid": "fixture-6",
+   "type": "meal",
+   "productId": "meal:default0",
+   "ts": "2026-12-02T11:30:00.000Z",
+   "date": "2026-12-02",
+   "snap": {
+    "name": "Kantine Mittag",
+    "brand": "",
+    "kind": "meal",
+    "edible": 1,
+    "isAlcohol": false,
+    "refName": ""
+   },
+   "grams": null,
+   "kcal": 700,
+   "n": {
+    "kcal": 700
+   },
+   "auto": true,
+   "id": 6
+  },
+  {
+   "uid": "fixture-7",
+   "type": "meal",
+   "productId": "meal:default0",
+   "ts": "2026-12-03T11:30:00.000Z",
+   "date": "2026-12-03",
+   "snap": {
+    "name": "Kantine Mittag",
+    "brand": "",
+    "kind": "meal",
+    "edible": 1,
+    "isAlcohol": false,
+    "refName": ""
+   },
+   "grams": null,
+   "kcal": 396,
+   "n": {
+    "kcal": 396,
+    "protein": 36
+   },
+   "components": [
+    {
+     "refId": "bls:X000000",
+     "name": "Schnitzel paniert",
+     "grams": 180,
+     "n": {
+      "kcal": 396,
+      "protein": 36
+     }
+    }
+   ],
+   "auto": false,
+   "id": 7
+  }
+ ],
+ "weights": [
+  {
+   "date": "2026-12-01",
+   "kg": 92.4,
+   "ts": "2026-12-01T07:00:00.000Z"
+  },
+  {
+   "date": "2026-12-04",
+   "kg": 92,
+   "ts": "2026-12-04T07:00:00.000Z"
+  }
+ ],
+ "meta": [
+  {
+   "key": "mealsSeeded",
+   "value": true
+  },
+  {
+   "key": "sex",
+   "value": "m"
+  },
+  {
+   "key": "deleted",
+   "value": [
+    "fixture-99"
+   ]
+  },
+  {
+   "key": "pending",
+   "value": [
+    {
+     "code": "4000000000009",
+     "ts": "2026-12-03T08:00:00.000Z"
+    }
+   ]
+  }
+ ]
+}

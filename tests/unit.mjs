@@ -198,3 +198,23 @@ ok(pU.entries.length === 0 && pU.summary.entriesDeleted === 1 && pU.summary.entr
 ok(pU.meta.some((m) => m.key === 'deleted' && m.value.includes('u2') && m.value.includes('u9')), 'Liste gelöschter Buchungen wird zusammengeführt');
 const pOld = B.planImport(B.parseBackup(JSON.stringify(B.makeBackup({ products: [], entries: [{ ...u1, uid: undefined }], meta: [] }))), { entries: [], products: [], meta: [] });
 ok(pOld.entries.length === 1 && typeof pOld.entries[0].uid === 'string', 'altes Backup ohne Kennung: bekommt beim Einspielen eine');
+
+// Sicherheitsnetz für echte Daten: Ein Backup im Format vom 04.12.2026 (Beginn der echten Nutzung)
+// muss sich mit jeder künftigen Version vollständig einspielen, auswerten und exportieren lassen.
+// Diese Datei NIE anpassen, damit sie zum Code passt – sondern den Code so ändern, dass sie weiter geht.
+{
+  const fx = fs.readFileSync(new URL('./fixtures/backup-2026-12-04.json', import.meta.url), 'utf8');
+  const bkF = B.parseBackup(fx);
+  const plF = B.planImport(bkF, { entries: [], products: [], meta: [], weights: [] });
+  ok(plF.entries.length === 7 && plF.products.length === 5 && plF.weights.length === 2 && plF.entries.every((x) => x.uid && x.id == null),
+    'Backup vom 04.12.2026: alle 7 Buchungen, 5 Produkte, 2 Gewichte kommen an (auch ohne Kennung)');
+  ok(['sex', 'pending', 'mealsSeeded', 'deleted'].every((k) => plF.meta.some((m) => m.key === k)), 'Backup vom 04.12.2026: Einstellungen und Vorgemerktes kommen an');
+  const allF = St.spreadEntries(C.withEstimates(plF.entries));
+  const sF = St.periodStats(allF, '2026-12-01', '2026-12-04');
+  ok(Number.isFinite(sF.total) && sF.total > 0 && sF.byType.meal > 0 && sF.byType.waste > 0 && sF.alcohol.grams > 0,
+    `Backup vom 04.12.2026: Auswertung rechnet (Ø ${Math.round(sF.avg)} kcal/Tag)`);
+  const csvF = B.toCSV(C.withEstimates(plF.entries));
+  ok(csvF.split('\r\n').filter(Boolean).length === 8 && !/NaN|undefined/.test(csvF), 'Backup vom 04.12.2026: CSV mit 7 Zeilen, ohne Fehlwerte');
+  const twice = B.planImport(bkF, { entries: plF.entries, products: plF.products, meta: plF.meta, weights: plF.weights });
+  ok(twice.summary.entriesNew === 0 && twice.products.length === 0 && twice.weights.length === 0, 'Backup vom 04.12.2026: zweimal einspielen doppelt nichts');
+}

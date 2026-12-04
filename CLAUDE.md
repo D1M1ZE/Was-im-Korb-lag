@@ -20,6 +20,23 @@ an Claude für Ernährungstipps.
 - Entwicklungs-Branch: `claude/exciting-brahmagupta-aax73n`. Schritte 1–4 sind über PR #3 in `main`,
   GitHub Pages läuft; der Nutzer testet dort. Neue Arbeit wieder per PR nach `main`.
 
+## Echte Daten – seit 04.12.2026 (WICHTIG)
+
+Der Nutzer verwendet die App seit dem 04.12.2026 im Alltag. Seine Daten liegen nur auf seinem Handy.
+Bei jeder Änderung gilt:
+
+- **Nie etwas kaputt machen, was schon gespeichert ist.** Datenbank-Änderungen nur über eine neue
+  IndexedDB-Version mit Umbau in `onupgradeneeded` (nie Stores löschen oder Felder umdeuten). Neue Felder
+  so einführen, dass alte Buchungen ohne das Feld weiter funktionieren.
+- **Backups bleiben lesbar.** `tests/fixtures/backup-2026-12-04.json` ist ein eingefrorenes Backup im
+  Format des Startdatums; der Unit-Test spielt es ein, wertet es aus und exportiert es. Diese Datei **nie**
+  an neuen Code anpassen. Wenn sich das Backup-Format ändert: `FORMAT` erhöhen, alte Formate weiter lesen,
+  eine weitere Datei `backup-<Datum>.json` dazulegen.
+- Der Browser-Test „Update von alter Datenbank“ prüft das Update von Version 2. Bei einer neuen
+  DB-Version dort einen Test für den Sprung von der vorherigen Version ergänzen.
+- Beim Bericht an den Nutzer sagen, wenn eine Änderung gespeicherte Daten betrifft, und vorher zum
+  Backup raten.
+
 ## Stand (Schritte 1–4 fertig, Schritt 5 – Test auf dem Handy – läuft)
 
 - Scan per Kamera (ZXing) oder Eintippen; bekannte Produkte sofort buchen mit „Rückgängig“.
