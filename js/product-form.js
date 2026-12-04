@@ -59,7 +59,85 @@ function showRef(ref) {
   const needKcal = !ref && formProduct && formProduct.kind !== 'meal';
   $('#kcal-req').hidden = !needKcal;
   form.elements.n_kcal.required = needKcal;
+  // Neues Produkt ohne eigene kcal: Die Werte kommen aus dem BLS und gelten pro
+  // 100 g essbarem Anteil. Dann auch dessen Anteil übernehmen (Schale, Knochen …).
+  const pctEl = form.elements.ediblePct;
+  if (ref && ref.edible < 1 && formMode === 'new' && form.elements.n_kcal.value === '' &&
+      (pctEl.value === '' || Number(pctEl.value) === 100)) {
+    setVal('ediblePct', Math.round(ref.edible * 1000) / 10);
+  }
+  updateEggs();
 }
+
+// ================================================================ Eier
+
+// Eierpackungen nennen Stück statt Gramm und meist keine Nährwerte.
+// Typisches Gewicht mit Schale je Gewichtsklasse (EU: S < 53, M 53–63, L 63–73, XL ≥ 73 g).
+export const EGG_GRAMS = { S: 50, M: 58, L: 68, XL: 76 };
+const EGG_REF = 'bls:E111100'; // Hühnerei roh (88 % essbar)
+const EGG_CAT = /^en:(fresh-|free-range-|organic-|barn-|cage-|large-|medium-)?(chicken-)?eggs$/;
+
+export function looksLikeEggs({ name, categories, refId, eggCount }) {
+  if (eggCount) return true;
+  const cats = categories || [];
+  if (cats.some((c) => /chocolate|easter|confection/.test(c))) return false;
+  if (refId === EGG_REF || cats.some((c) => EGG_CAT.test(c))) return true;
+  return /\beier\b/i.test(name || '') && !/schoko|likör|nudel|osterei/i.test(name || '');
+}
+
+// Anzahl aus der Mengenangabe („10 Stück“, „10 Eier“, „6“)
+export function eggCountFrom(quantityText, grams) {
+  const m = String(quantityText || '').match(/(\d+)\s*(stück|stk|st\b|eier|x\b|$)/i);
+  if (m && Number(m[1]) > 0 && Number(m[1]) <= 60) return Number(m[1]);
+  if (grams > 0 && grams <= 30) return grams; // „10“ ohne Einheit
+  return null;
+}
+
+let eggsShown = false;
+function updateEggs() {
+  const box = $('#pf-eggs');
+  const show = !!formProduct && formProduct.kind === 'barcode' && looksLikeEggs({
+    name: form.elements.name.value, categories: formProduct.categories,
+    refId: formRef ? formRef.id : null, eggCount: formProduct.eggCount,
+  });
+  box.hidden = !show;
+  if (show && !eggsShown) {
+    // erstmals erkannt: Anzahl und Größe vorbelegen; Gewicht nur, wenn noch keins
+    // (oder nur die Stückzahl) drinsteht
+    const g = numVal('grams');
+    const count = formProduct.eggCount || eggCountFrom(formProduct.quantityText, g) || 10;
+    setVal('eggCount', count);
+    form.elements.eggSize.value = formProduct.eggSize || 'M';
+    if (!(g > 30)) applyEggs();
+    else eggSummary();
+  }
+  eggsShown = show;
+}
+
+function eggSummary() {
+  const n = numVal('eggCount') || 0;
+  const per = EGG_GRAMS[form.elements.eggSize.value] || EGG_GRAMS.M;
+  $('#pf-eggs-sum').textContent = n ? `${fmt(n)} × ${per} g ≈ ${fmt(n * per)} g mit Schale` : '';
+}
+
+async function applyEggs() {
+  const n = numVal('eggCount') || 0;
+  if (n > 0) {
+    setVal('grams', n * (EGG_GRAMS[form.elements.eggSize.value] || EGG_GRAMS.M));
+    form.elements.grams.classList.remove('missing');
+  }
+  eggSummary();
+  if (!formRef) {
+    let ref = null;
+    try { ref = await refdb.getRef(EGG_REF); } catch (_) { /* offline */ }
+    if (ref && !formRef && formProduct) { showRef(ref); updateSuggestion(); }
+  } else if (formRef.id === EGG_REF && form.elements.n_kcal.value === '' && Number(form.elements.ediblePct.value) === 100) {
+    setVal('ediblePct', Math.round(formRef.edible * 1000) / 10);
+  }
+}
+
+form.elements.eggCount.addEventListener('input', applyEggs);
+form.elements.eggSize.addEventListener('change', applyEggs);
 
 // Vorschlag für die Referenz: bei Produkten aus Open Food Facts über deren
 // Kategorien, bei selbst eingetippten Produkten über den Namen (bester Treffer).
@@ -89,7 +167,7 @@ async function updateSuggestion() {
 let suggestTimer = null;
 form.elements.name.addEventListener('input', () => {
   clearTimeout(suggestTimer);
-  suggestTimer = setTimeout(updateSuggestion, 250);
+  suggestTimer = setTimeout(() => { updateSuggestion(); updateEggs(); }, 250);
 });
 
 // product: Produktdaten; mode: 'new' | 'edit'; note: { text, warn, offline } oder null;
@@ -101,6 +179,8 @@ export async function openProductForm(product, mode, note, onSaved, opts = {}) {
   formOnSaved = onSaved || null;
   formOpts = opts;
   form.reset();
+  eggsShown = false;
+  $('#pf-eggs').hidden = true;
   const kind = formProduct.kind || 'barcode';
 
   // Felder je nach Art ein-/ausblenden
@@ -208,6 +288,13 @@ function readForm() {
     p.drainedGrams = numVal('drainedGrams');
     p.ignored = formMode === 'new' ? false : form.elements.ignored.checked;
     if (!$('#pf-multipack').hidden) p.multipackChoice = form.elements.mp.value;
+    if (!$('#pf-eggs').hidden && numVal('eggCount') > 0) {
+      p.eggCount = numVal('eggCount');
+      p.eggSize = form.elements.eggSize.value;
+    } else {
+      delete p.eggCount;
+      delete p.eggSize;
+    }
   }
   delete p.multipack;
   return p;

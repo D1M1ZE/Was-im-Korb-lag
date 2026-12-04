@@ -13,7 +13,8 @@ Schritte 1–4 aus dem Plan sind fertig:
   Bekannte Produkte werden sofort gebucht, mit „Rückgängig“.
 - **Unbekannte Produkte:** Abfrage bei Open Food Facts mit Kontrollformular; fehlen Daten oder gibt es
   keine Verbindung, werden Name, Gramm und kcal abgefragt. Multipacks werden erkannt. Barcodes von
-  Waage/Frischetheke (beginnen mit 2, jede Packung anders) führen zu „Ohne Barcode“.
+  Waage/Frischetheke (beginnen mit 2, jede Packung anders) führen zu „Ohne Barcode“. Bei Eiern
+  (Stück statt Gramm, keine Nährwerte auf der Packung) rechnet die App mit Anzahl und Größe.
 - **Ohne Barcode** (Obst, Gemüse, Metzger, Bäcker): Suche in allen 7.140 Lebensmitteln des
   Bundeslebensmittelschlüssels, Gramm eingeben. Der essbare Anteil (Knochen, Schale) ist vorbelegt
   und änderbar. Benutzte Einträge landen unter „Meine“.

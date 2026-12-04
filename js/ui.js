@@ -30,6 +30,18 @@ export function anyDialogOpen() {
   return !!document.querySelector('dialog[open]');
 }
 
+// Zum Tab „Eintragen → Ohne Barcode“, optional mit Suchwort
+export function goLoose(q = '') {
+  document.querySelector('.tabs button[data-view=add]').click();
+  document.querySelector('[data-seg=loose]').click();
+  const input = $('#loose-search');
+  if (q) {
+    input.value = q;
+    input.dispatchEvent(new Event('input'));
+  }
+  setTimeout(() => input.focus(), 50);
+}
+
 // ---------------------------------------------------------------- Datum/Uhrzeit
 
 // Wert für <input type="datetime-local"> (lokale Zeit)

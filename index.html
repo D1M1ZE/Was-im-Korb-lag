@@ -38,6 +38,8 @@
                placeholder="Barcode eintippen" aria-label="Barcode eintippen">
         <button type="submit">Buchen</button>
       </form>
+      <p class="small">Kein Barcode (Obst, Gemüse, Bäcker, Theke)?
+        <button type="button" id="scan-loose" class="link">Ohne Barcode eintragen →</button></p>
 
       <h2>Zuletzt gebucht</h2>
       <ul id="recent" class="list"></ul>
@@ -132,6 +134,21 @@
       </div>
 
       <label>Name*<input name="name" required autocomplete="off"></label>
+
+      <div id="pf-eggs" class="multipack" hidden>
+        <p><strong>Eier:</strong> Auf Eierpackungen stehen meist weder Gewicht noch Nährwerte.
+          Die App rechnet mit Anzahl und Größe, die Nährwerte kommen aus dem BLS (Hühnerei roh), die Schale wird abgezogen.</p>
+        <div class="grid2">
+          <label>Anzahl<input name="eggCount" type="number" inputmode="numeric" step="1" min="1" max="60"></label>
+          <label>Größe<select name="eggSize">
+            <option value="S">S (unter 53 g)</option>
+            <option value="M" selected>M (53–63 g)</option>
+            <option value="L">L (63–73 g)</option>
+            <option value="XL">XL (ab 73 g)</option>
+          </select></label>
+        </div>
+        <p class="small" id="pf-eggs-sum"></p>
+      </div>
 
       <div data-kinds="meal">
         <label>Geschätzte kcal pro Mahlzeit*<input name="portionKcal" type="number" inputmode="decimal" step="any" min="0"></label>

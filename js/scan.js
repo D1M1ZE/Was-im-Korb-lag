@@ -6,7 +6,7 @@ import { lookup } from './off.js';
 import { localDate } from './calc.js';
 import { bookPurchase } from './booking.js';
 import { openProductForm } from './product-form.js';
-import { $, fmt, nav, toast, hideToast, beep, anyDialogOpen, ask, refresh } from './ui.js';
+import { $, fmt, nav, toast, hideToast, beep, anyDialogOpen, ask, refresh, goLoose } from './ui.js';
 
 // ================================================================ Kamera
 
@@ -128,13 +128,6 @@ export function isInStoreCode(code) {
   return /^2\d{12}$/.test(code) || /^2\d{7}$/.test(code);
 }
 
-// Zum Tab „Eintragen → Ohne Barcode“ und ins Suchfeld
-function goLoose() {
-  document.querySelector('.tabs button[data-view=add]').click();
-  document.querySelector('[data-seg=loose]').click();
-  setTimeout(() => $('#loose-search').focus(), 50);
-}
-
 // Daten und Hinweis fürs Produktformular aus der Antwort von Open Food Facts
 export function formDataFor(code, res) {
   if (res.status === 'found') {
@@ -236,6 +229,7 @@ async function processPending() {
 }
 
 $('#pending-btn').addEventListener('click', processPending);
+$('#scan-loose').addEventListener('click', () => goLoose());
 
 window.addEventListener('online', async () => {
   const list = await pendingList();

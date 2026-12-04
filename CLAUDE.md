@@ -51,8 +51,18 @@ Bei jeder Änderung gilt:
   CSV bleiben roh. Weggeworfenes von einem laufenden Vorrat wird auf dessen Resttage verteilt. Top-Produkte
   zeigen „Vorrat vom TT.MM.“ (`howBought`), wenn der Kauf vor dem Zeitraum lag. Vorrat am Produkt ändern →
   Rückfrage, ob es auch für den letzten Einkauf gilt.
+- **Produkte-Tab = nur eigene Produkte.** Suche dort zeigt immer zusätzlich „„…“ ohne Barcode eintragen“
+  (springt mit Suchwort zu Eintragen → Ohne Barcode, `goLoose(q)` in ui.js); ebenso ein Link im Scan-Tab.
+  Ladennamen, die der BLS anders nennt (Salatgurke, Rispentomate, Kaiserbrötchen …), stehen in `SYNONYMS`
+  (js/refdb.js) – bei Rückmeldungen „nicht gefunden“ dort ergänzen.
 - **Frischetheke/Waage:** Barcodes mit Präfix 2 (EAN-13/EAN-8, `isInStoreCode` in scan.js) → Rückfrage,
   dann Tab „Ohne Barcode“ (oder trotzdem als Produkt). Bekannte Produkte werden normal gebucht.
+- **Eier** (Packung nennt Stück, keine Nährwerte, Eier sind von der Nährwert-Pflicht ausgenommen):
+  Eier-Hilfe im Produktformular (`looksLikeEggs`: OFF-Kategorie eggs, Referenz Hühnerei roh oder Name
+  „Eier“). Anzahl (aus „10 Stück“) × Größe S/M/L/XL (50/58/68/76 g mit Schale) → Packung in g, Referenz
+  `bls:E111100`, 88 % essbar. Produkt merkt `eggCount`/`eggSize` (optional). Allgemein: Neues Produkt
+  ohne eigene kcal übernimmt den essbaren Anteil der BLS-Referenz. OFF-Mengen mit anderer Einheit als
+  g/kg/ml/l/cl werden nicht mehr als Gramm gelesen.
 - **Gewicht:** Store `weights` (`{date, kg, ts}`, ein Wert pro Tag, IndexedDB-Version 2). Karte in der
   Auswertung: letzter Wert, Trend (Regressionsgerade, `weightTrend`), SVG-Kurve, Liste. Geschätzter
   Verbrauch (`energyEstimate`) = Ø gegessen − Steigung × 7700, erst nach Anlaufphase und ab 21 Tagen Abstand.

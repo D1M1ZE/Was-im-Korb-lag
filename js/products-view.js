@@ -3,11 +3,23 @@
 import * as db from './db.js';
 import * as refdb from './refdb.js';
 import { openProductForm } from './product-form.js';
-import { $, fmt, li, headLi, emptyLi } from './ui.js';
+import { $, fmt, li, headLi, emptyLi, goLoose } from './ui.js';
+
+// Unter „Produkte“ stehen nur eigene Produkte. Wer hier z. B. „Gurke“ sucht, will
+// meist etwas ohne Barcode eintragen: dafür einen Knopf anbieten.
+function looseOffer(text) {
+  return li({
+    name: `„${text}“ ohne Barcode eintragen`,
+    sub: 'Obst, Gemüse, Bäcker, Theke: Suche in allen Lebensmitteln (BLS) unter „Eintragen“',
+    right: '→',
+    onClick: () => { $('#product-search').value = ''; goLoose(text); },
+  });
+}
 
 export async function renderProducts() {
   const ul = $('#products');
-  const q = $('#product-search').value.trim().toLowerCase();
+  const raw = $('#product-search').value.trim();
+  const q = raw.toLowerCase();
   const products = (await db.allProducts())
     .filter((p) => !q || `${p.name} ${p.brand || ''} ${p.barcode || ''}`.toLowerCase().includes(q))
     .sort((a, b) => a.name.localeCompare(b.name, 'de'));
@@ -22,7 +34,8 @@ export async function renderProducts() {
   }
   ul.replaceChildren();
   if (!products.length) {
-    ul.appendChild(emptyLi(q ? 'Nichts gefunden.' : 'Noch keine Produkte. Gescannte Produkte landen hier.'));
+    ul.appendChild(emptyLi(q ? 'Nicht in deinen Produkten.' : 'Noch keine Produkte. Gescannte Produkte landen hier.'));
+    if (q) ul.appendChild(looseOffer(raw));
     return;
   }
   const groups = [
@@ -60,6 +73,7 @@ export async function renderProducts() {
       }));
     }
   }
+  if (q) ul.appendChild(looseOffer(raw));
 }
 
 $('#product-search').addEventListener('input', renderProducts);
