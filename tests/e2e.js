@@ -494,6 +494,45 @@ const askOk = async (pg) => {
     'Frischetheken-Barcode: Hinweis und Wechsel zu „Ohne Barcode“');
   await ctx5.close();
 
+  // Sicherheitsnetz für echte Daten: Handy mit altem Datenbank-Stand (Version 2, vor der festen
+  // Buchungs-Kennung) bekommt das Update. Nichts darf verloren gehen.
+  const ctxM = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const pM = await ctxM.newPage();
+  pM.on('pageerror', (e) => errors.push(e.message));
+  await pM.goto('http://localhost:8765/manifest.webmanifest');
+  await pM.evaluate(() => new Promise((res, rej) => {
+    const r = indexedDB.open('korb', 2);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      d.createObjectStore('products', { keyPath: 'id' }).createIndex('kind', 'kind');
+      const es = d.createObjectStore('entries', { keyPath: 'id', autoIncrement: true });
+      es.createIndex('date', 'date');
+      es.createIndex('productId', 'productId');
+      d.createObjectStore('meta', { keyPath: 'key' });
+      d.createObjectStore('weights', { keyPath: 'date' });
+      r.transaction.objectStore('products').put({ id: '4000000000001', kind: 'barcode', name: 'Altes Müsli', grams: 750, edible: 1, per100: { kcal: 380 } });
+      r.transaction.objectStore('meta').put({ key: 'mealsSeeded', value: true });
+      r.transaction.objectStore('weights').put({ date: '2026-12-01', kg: 92.4, ts: '2026-12-01T07:00:00.000Z' });
+      for (const [i, ts] of ['2026-12-01T10:00:00.000Z', '2026-12-02T10:00:00.000Z'].entries()) {
+        es.add({ type: 'purchase', productId: '4000000000001', ts, date: ts.slice(0, 10), grams: 750,
+          snap: { name: 'Altes Müsli', edible: 1, per100: { kcal: 380 } }, n: { kcal: 2850 }, kcal: 2850 + i });
+      }
+    };
+    r.onsuccess = () => { r.result.close(); res(); };
+    r.onerror = () => rej(r.error);
+  }));
+  await pM.goto('http://localhost:8765/');
+  await pM.waitForSelector('#recent li:has-text("Altes Müsli")');
+  const mig = await pM.evaluate(async () => ({
+    entries: await window.__korb.db.allEntries(),
+    products: await window.__korb.db.allProducts(),
+    weights: await window.__korb.db.allWeights(),
+  }));
+  ok(mig.entries.length === 2 && mig.entries.every((x) => x.uid) && new Set(mig.entries.map((x) => x.uid)).size === 2 &&
+    mig.products.some((x) => x.name === 'Altes Müsli') && mig.weights.length === 1,
+  'Update von alter Datenbank: Buchungen, Produkte und Gewicht bleiben, Buchungen bekommen eine Kennung');
+  await ctxM.close();
+
   // 13) Update des Service Workers: wartet, bis „Aktualisieren“ angetippt wird
   const ctx6 = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const p6 = await ctx6.newPage();
