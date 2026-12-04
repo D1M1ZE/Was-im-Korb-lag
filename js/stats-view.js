@@ -196,7 +196,9 @@ export async function renderStats() {
     const at = el('div', 'tiles');
     at.append(
       tile('kcal aus Getränken', fmt(s.alcohol.perDay), 'kcal/Tag', `${pct(s.alcohol.share)} aller kcal · ${fmt(s.alcohol.kcal)} gesamt`),
-      tile('reiner Alkohol', fmt(s.alcohol.gramsPerWeek), 'g/Woche', `${fmt(s.alcohol.grams)} g im Zeitraum`),
+      s.nDays >= 7
+        ? tile('reiner Alkohol', fmt(s.alcohol.gramsPerWeek), 'g/Woche', `${fmt(s.alcohol.grams)} g im Zeitraum`)
+        : tile('reiner Alkohol', fmt(s.alcohol.grams), 'g', 'im Zeitraum (pro Woche erst ab 7 Tagen)'),
     );
     al.appendChild(at);
     const aMax = s.alcohol.top.length ? s.alcohol.top[0].kcal : 1;
@@ -237,7 +239,7 @@ export async function renderStats() {
       const v = (w.sum[nu.key] || 0) / w.days;
       const cov = Math.round((w.coverage[nu.key] || 0) * 100);
       nw.appendChild(hbar({
-        label: `KW ${w.week}`, sub: cov < 95 ? `· erfasst ${cov} %` : '',
+        label: `KW ${w.week}`, sub: cov < 95 && nu.key !== 'alcohol' ? `· erfasst ${cov} %` : '',
         value: v, max: nMax, text: `${fmtAmount(v)} ${nu.unit}/Tag`,
       }));
     });
@@ -283,7 +285,7 @@ function recommendSection(box, s, sex) {
     }));
     shown++;
   }
-  if (!sex) sec.appendChild(el('p', 'small', 'Für Eiweiß, Ballaststoffe, Salz und Vitamine oben wählen, für wen die Richtwerte gelten sollen.'));
+  if (!sex) sec.appendChild(el('p', 'small', 'Für Eiweiß, Eisen, Zink und einige Vitamine oben wählen, für wen die Richtwerte gelten sollen.'));
   else if (!shown) sec.appendChild(el('p', 'small', 'Noch keine Nährwerte im Zeitraum.'));
   sec.appendChild(el('p', 'small', 'Bei „erfasst“ unter 100 % rechnet die Bewertung hoch, unter 50 % bewertet sie nicht. ' +
     'Zucker: Der Richtwert gilt für zugesetzten Zucker, die Zahl enthält auch Obst- und Milchzucker. ' +
@@ -435,7 +437,8 @@ async function showNutrients(from, to) {
       const cov = r.insertCell();
       cov.className = 'cov';
       const p = Math.round((t.coverage[n.key] || 0) * 100);
-      cov.textContent = p < 95 ? `erfasst ${p} %` : '';
+      // Alkohol: Produkte ohne Angabe enthalten keinen, „erfasst“ wäre irreführend
+      cov.textContent = p < 95 && n.key !== 'alcohol' ? `erfasst ${p} %` : '';
     }
   }
   body.appendChild(table);

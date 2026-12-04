@@ -2,9 +2,9 @@
 
 import * as db from './db.js';
 import * as refdb from './refdb.js';
-import { parseMultipack } from './calc.js';
+import { parseMultipack, plausibility, profileFor, recalcEntry } from './calc.js';
 import { NUTRIENTS, LABEL_KEYS, fmtAmount } from './nutrients.js';
-import { bookPurchase, lastPurchase } from './booking.js';
+import { bookPurchase } from './booking.js';
 import { pickRef } from './ref-picker.js';
 import { scanCooldown, rememberLater } from './scan.js';
 import { $, fmt, toast, refresh, ask } from './ui.js';
@@ -142,7 +142,12 @@ form.elements.eggSize.addEventListener('change', applyEggs);
 // Vorschlag für die Referenz: bei Produkten aus Open Food Facts über deren
 // Kategorien, bei selbst eingetippten Produkten über den Namen (bester Treffer).
 async function suggestRef(name, categories) {
-  if (categories && categories.length) return refdb.refForCategories(categories);
+  // Kategorie zuerst; kennt die App sie nicht, Vorschlag über den Namen
+  // (nur als Knopf, nicht automatisch: „Ritter Sport Vollmilch“ ist keine Milch)
+  if (categories && categories.length) {
+    const byCat = await refdb.refForCategories(categories);
+    if (byCat) return byCat;
+  }
   if (!name || name.trim().length < 3) return null;
   const hits = await refdb.search(name, { mode: 'all', limit: 1 });
   return hits[0] || null;
@@ -254,6 +259,7 @@ export async function openProductForm(product, mode, note, onSaved, opts = {}) {
   $('#pf-ignored-row').hidden = !(mode === 'edit' && kind === 'barcode');
   $('#pf-save').textContent = mode === 'new' && kind === 'barcode' ? 'Speichern & buchen' : 'Speichern';
 
+  updatePlaus();
   dlg.showModal();
   if (mode === 'new') {
     const first = ['name', 'grams', 'n_kcal', 'portionKcal']
@@ -261,6 +267,28 @@ export async function openProductForm(product, mode, note, onSaved, opts = {}) {
     if (first) setTimeout(() => first.focus(), 50);
   }
 }
+
+// Offensichtliche Fehler in den Nährwerten anzeigen (z. B. kJ statt kcal)
+function plausWarnings() {
+  if (!formProduct || formProduct.kind === 'meal') return [];
+  const per100 = {};
+  for (const k of ['kcal', 'fat', 'satFat', 'carbs', 'sugar', 'fiber', 'protein', 'salt']) {
+    const v = numVal('n_' + k);
+    if (v != null) per100[k] = v;
+  }
+  return plausibility(per100, numVal('alcoholVol'));
+}
+
+function updatePlaus() {
+  const box = $('#pf-plaus');
+  const w = plausWarnings();
+  box.hidden = !w.length;
+  box.textContent = w.length ? 'Bitte prüfen: ' + w.join(' ') : '';
+  if (w.length) $('#pf-label-fields').closest('details').open = true;
+}
+
+let plausTimer = null;
+form.addEventListener('input', () => { clearTimeout(plausTimer); plausTimer = setTimeout(updatePlaus, 300); });
 
 function readForm() {
   const p = { ...formProduct };
@@ -300,21 +328,24 @@ function readForm() {
   return p;
 }
 
-// Vorrat am Produkt geändert: auch für den letzten Einkauf übernehmen?
-// (Sonst gilt die Änderung erst ab dem nächsten Einkauf.)
-async function offerSpreadForLast(p) {
-  const last = await lastPurchase(p.id);
-  if (!last || (last.snap.spreadDays || null) === (p.spreadDays || null)) return;
-  const when = new Date(last.ts).toLocaleDateString('de-DE');
-  const text = p.spreadDays
-    ? `Auch den letzten Einkauf vom ${when} auf ${p.spreadDays} Tage verteilen?`
-    : `Beim letzten Einkauf vom ${when} die Verteilung auf ${last.snap.spreadDays} Tage auch entfernen?`;
-  if (!(await ask(text, { ok: 'Ja', cancel: 'Nur künftige' }))) return;
-  const snap = { ...last.snap };
-  if (p.spreadDays) snap.spreadDays = p.spreadDays;
-  else delete snap.spreadDays;
-  await db.putEntry({ ...last, snap });
-  toast('Letzter Einkauf angepasst');
+// Produkt geändert (Werte korrigiert, Vorrat …): bisherige Buchungen neu berechnen?
+// Sonst gelten die neuen Werte erst ab dem nächsten Einkauf (jede Buchung merkt
+// sich die Werte von damals).
+async function offerRecalc(p) {
+  if (p.kind === 'meal') return;
+  let ref = null;
+  try { ref = await refdb.getRef(p.refId); } catch (_) { /* offline */ }
+  const per100 = profileFor(p, ref);
+  const changed = (await db.allEntries())
+    .filter((e) => e.productId === p.id)
+    .map((e) => recalcEntry(e, p, per100, ref ? ref.name : ''))
+    .filter(Boolean);
+  if (!changed.length) return;
+  const before = changed.length === 1 ? 'Die bisherige Buchung' : `Die ${changed.length} bisherigen Buchungen`;
+  if (!(await ask(`${before} von „${p.name}“ ${changed.length === 1 ? 'nutzt' : 'nutzen'} noch die alten Werte. ` +
+    'Mit den neuen Werten neu berechnen?', { ok: 'Neu berechnen', cancel: 'Nur künftige' }))) return;
+  for (const e of changed) await db.putEntry(e);
+  toast(changed.length === 1 ? 'Buchung neu berechnet' : `${changed.length} Buchungen neu berechnet`);
 }
 
 function closeForm() {
@@ -328,15 +359,16 @@ form.addEventListener('submit', async (e) => {
   // Pflichtfelder prüfen (nur sichtbare)
   const invalid = [...form.elements].find((x) => x.willValidate && !x.closest('[hidden]') && !x.checkValidity());
   if (invalid) { invalid.reportValidity(); invalid.focus(); return; }
+  const warn = plausWarnings();
+  if (warn.length && !(await ask(warn.join('\n\n') + '\n\nTrotzdem speichern?', { ok: 'Trotzdem speichern', cancel: 'Korrigieren' }))) return;
   const p = readForm();
-  const spreadBefore = formProduct.spreadDays || null;
   await db.putProduct(p);
   const mode = formMode;
   const onSaved = formOnSaved;
   closeForm();
   if (mode === 'new' && p.kind === 'barcode') await bookPurchase(p, formOpts.bookAt || new Date());
   else toast(`${p.name} gespeichert`);
-  if (mode === 'edit' && (p.spreadDays || null) !== spreadBefore) await offerSpreadForLast(p);
+  if (mode === 'edit') await offerRecalc(p);
   refresh();
   if (onSaved) onSaved(p);
 });

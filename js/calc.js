@@ -57,6 +57,34 @@ export function profileFor(product, ref) {
   return per100;
 }
 
+// Prüft Werte pro 100 g auf offensichtliche Fehler (Tippfehler, kJ statt kcal,
+// fehlerhafte Daten bei Open Food Facts). Gibt eine Liste von Hinweisen zurück.
+// alcoholVol: % vol (Alkohol hat 7 kcal pro g).
+export function plausibility(per100, alcoholVol) {
+  const v = (k) => (per100 && per100[k] != null && per100[k] !== '' ? Number(per100[k]) : null);
+  const out = [];
+  const fat = v('fat'); const carbs = v('carbs'); const protein = v('protein');
+  const fiber = v('fiber'); const salt = v('salt'); const kcal = v('kcal');
+  const sum = (fat || 0) + (carbs || 0) + (protein || 0) + (fiber || 0) + (salt || 0);
+  if (sum > 101) {
+    out.push(`Fett, Kohlenhydrate, Eiweiß, Ballaststoffe und Salz ergeben zusammen ${Math.round(sum)} g – in 100 g kann aber höchstens 100 g stecken.`);
+  }
+  if (v('sugar') != null && carbs != null && v('sugar') > carbs + 0.5) out.push('„davon Zucker“ ist größer als die Kohlenhydrate.');
+  if (v('satFat') != null && fat != null && v('satFat') > fat + 0.5) out.push('„davon gesättigte Fettsäuren“ ist größer als das Fett.');
+  // kcal nur prüfen, wenn Fett, Kohlenhydrate und Eiweiß alle angegeben sind
+  if (kcal != null && fat != null && carbs != null && protein != null) {
+    const alc = alcoholVol > 0 ? alcoholVol * ETHANOL_DENSITY * 7 : 0;
+    const calc = 9 * (fat || 0) + 4 * (carbs || 0) + 4 * (protein || 0) + 2 * (fiber || 0) + alc;
+    const big = Math.max(kcal, calc);
+    if (big > 30 && Math.abs(kcal - calc) > 0.25 * big) {
+      const kj = Math.abs(kcal / 4.184 - calc) < 0.15 * calc;
+      out.push(`Die kcal (${Math.round(kcal)}) passen nicht zu Fett, Kohlenhydraten und Eiweiß (das ergäbe etwa ${Math.round(calc)} kcal).` +
+        (kj ? ' Vielleicht sind das kJ statt kcal?' : ' Bitte mit der Packung vergleichen.'));
+    }
+  }
+  return out;
+}
+
 // Absolute Mengen für eine Menge in Gramm.
 export function amountsFor(grams, edible, per100) {
   const out = {};
@@ -116,6 +144,35 @@ export function makeEntry({ type, product, per100, refName, grams, edible, kcal,
 export function newUid() {
   if (globalThis.crypto && crypto.randomUUID) return crypto.randomUUID();
   return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+}
+
+// Buchung mit den (korrigierten) Werten eines Produkts neu berechnen. Zeitpunkt,
+// Kennung und Art bleiben. Einkauf: Packungsgröße, essbarer Anteil und Vorrat vom
+// Produkt; ohne Barcode/weggeworfen: Gramm und Anteil bleiben, wie gebucht.
+// Gibt die neue Buchung zurück oder null, wenn sich nichts ändert.
+export function recalcEntry(entry, product, per100, refName = '') {
+  if (!['purchase', 'loose', 'waste'].includes(entry.type)) return null;
+  const e = { ...entry, snap: { ...entry.snap } };
+  if (e.type === 'purchase') {
+    const g = effectiveGrams(product);
+    if (g > 0) e.grams = g;
+    e.snap.edible = product.edible == null ? 1 : Number(product.edible);
+  }
+  if (e.type !== 'waste') {
+    if (Number(product.spreadDays) > 1) e.snap.spreadDays = Math.round(Number(product.spreadDays));
+    else delete e.snap.spreadDays;
+  }
+  e.snap.name = product.name;
+  e.snap.brand = product.brand || '';
+  e.snap.isAlcohol = !!product.isAlcohol;
+  e.snap.per100 = per100;
+  e.snap.refName = refName || '';
+  e.n = amountsFor(e.grams || 0, e.snap.edible == null ? 1 : e.snap.edible, per100);
+  e.kcal = round1(e.n.kcal || 0);
+  const sorted = (o) => (o ? Object.keys(o).sort().map((k) => [k, o[k]]) : null);
+  const key = (x) => JSON.stringify([x.grams, x.snap.edible, x.snap.spreadDays || null, x.snap.name, x.snap.brand || '',
+    !!x.snap.isAlcohol, sorted(x.snap.per100), x.snap.refName || '']);
+  return key(e) === key(entry) ? null : e;
 }
 
 export function localDate(d = new Date()) {

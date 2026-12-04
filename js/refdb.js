@@ -95,6 +95,9 @@ const SYNONYMS = {
   rispentomate: 'tomate', rispentomaten: 'tomate', strauchtomate: 'tomate', strauchtomaten: 'tomate',
   cherrytomate: 'tomate', cherrytomaten: 'tomate', kirschtomate: 'tomate', kirschtomaten: 'tomate',
   cocktailtomate: 'tomate', cocktailtomaten: 'tomate',
+  freilandeier: 'huhnerei', bioeier: 'huhnerei', bodenhaltungseier: 'huhnerei', hühnereier: 'huhnerei', huhnereier: 'huhnerei',
+  cappuccino: 'cappuccino instantpulver',
+  brezel: 'laugengeback', brezeln: 'laugengeback', laugenbrezel: 'laugengeback', laugenbrezeln: 'laugengeback',
   kaiserbrotchen: 'weizenbrotchen', kaisersemmel: 'weizenbrotchen', wasserweck: 'weizenbrotchen', weck: 'weizenbrotchen',
   rinderhack: 'rind hackfleisch', rinderhackfleisch: 'rind hackfleisch', schweinehack: 'schwein hackfleisch',
   trauben: 'weintraube', weintrauben: 'weintraube', champignons: 'champignon', pilze: 'champignon',
@@ -133,6 +136,7 @@ function score(f, words, mode) {
     }
     if (idx < 0) { s -= 40; continue; } // Teiltreffer bei mehreren Wörtern erlaubt
     matched++;
+    s += Math.min(w.length, 24) / 2; // längere Treffer sind genauer („cappuccino“ vor „schoko“)
     if (idx === 0) s += 30;
     else if (/[\s/(,-]/.test(n[idx - 1])) s += 15;
   }
@@ -209,6 +213,15 @@ const OFF_CATEGORIES = {
   'en:raisins': 'F840100', 'en:dates': 'F504400', 'en:orange-juices': 'F603600', 'en:apple-juices': 'F110600',
   'en:colas': 'N330000', 'en:diet-cola-soft-drink': 'N331000', 'en:crisps': 'K280100', 'en:potato-crisps': 'K280100',
   'en:gummi-candies': 'S361000', 'en:ice-creams': 'S210000', 'en:biscuits': 'D630400',
+  // ergänzt nach den ersten echten Einkäufen (Dezember 2026)
+  'en:breads': 'B271000', 'en:bread-rolls': 'B511000', 'en:rolls': 'B511000', 'en:spelt-breads': 'B271000',
+  'en:sausages': 'W211200', 'en:poultry-sausages': 'W212000', 'en:chicken-sausages': 'W212000',
+  'en:poultry-bratwursts': 'W223100',
+  'en:strained-tomatoes': 'R161200', 'en:tomato-purees': 'R161200', 'en:tomato-passata': 'R161200',
+  'en:canned-tomatoes': 'G560900', 'en:peeled-tomatoes': 'G560900', 'en:tomato-pastes': 'R161200',
+  'en:textured-soy-protein': 'H765000', 'en:textured-vegetable-protein': 'H765000',
+  'en:bami-goreng': 'X891212', 'en:nasi-goreng': 'X891133',
+  'en:instant-cappuccinos': 'N503900', 'en:cappuccino-powders': 'N503900',
 };
 
 export async function refForCategories(tags) {
