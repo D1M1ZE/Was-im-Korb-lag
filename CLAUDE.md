@@ -63,6 +63,19 @@ Bei jeder Änderung gilt:
   `bls:E111100`, 88 % essbar. Produkt merkt `eggCount`/`eggSize` (optional). Allgemein: Neues Produkt
   ohne eigene kcal übernimmt den essbaren Anteil der BLS-Referenz. OFF-Mengen mit anderer Einheit als
   g/kg/ml/l/cl werden nicht mehr als Gramm gelesen.
+- **Plausibilität** (`plausibility` in calc.js): Makros + Ballaststoffe + Salz > 100 g, Zucker > KH,
+  gesättigte > Fett, kcal weicht > 25 % von 9·Fett + 4·KH + 4·Eiweiß + 2·Ballaststoffe + 7·Alkohol ab
+  (nur wenn Fett, KH und Eiweiß alle da sind; erkennt kJ statt kcal). Hinweis im Produktformular,
+  Rückfrage beim Speichern. Anlass: OFF-Daten der Milchbrötchen (kcal aus kJ, 134,5 g KH).
+- **Produkt bearbeiten → bisherige Buchungen neu berechnen?** (`recalcEntry` in calc.js, `offerRecalc` in
+  product-form.js). Einkauf: Packungsgröße, Anteil, Vorrat vom Produkt; ohne Barcode/weggeworfen: Gramm und
+  Anteil bleiben. Kennung, Zeitpunkt, Nummer bleiben. Ersetzt „Vorrat für letzten Einkauf“. Anlass: Nutzer
+  hat zum Korrigieren gelöscht und neu gescannt → doppelte Buchung.
+- **Vorrat ist freiwillig.** Der Nutzer will damit nicht arbeiten (kauft nach, wenn leer; der Schnitt über
+  Wochen gleicht das aus). Nicht weiter darauf drängen.
+- **Referenz-Vorschlag:** Kategorie zuerst (`OFF_CATEGORIES`, im Dezember 2026 um Brot, Würstchen, Tomaten,
+  Soja, Fertiggerichte ergänzt); kennt die App die Kategorie nicht, Vorschlag über den Namen (nur Knopf).
+  Suche wertet längere Trefferwörter höher (`cappuccino` vor `schoko`).
 - **Gewicht:** Store `weights` (`{date, kg, ts}`, ein Wert pro Tag, IndexedDB-Version 2). Karte in der
   Auswertung: letzter Wert, Trend (Regressionsgerade, `weightTrend`), SVG-Kurve, Liste. Geschätzter
   Verbrauch (`energyEstimate`) = Ø gegessen − Steigung × 7700, erst nach Anlaufphase und ab 21 Tagen Abstand.
@@ -132,8 +145,8 @@ Bei jeder Änderung gilt:
   entfernt.
 - **Packungswerte haben Vorrang**, fehlende Werte kommen aus einem verknüpften BLS-Eintrag (`refId`).
   Vorschlag: bei OFF-Produkten über `categories_tags` (Tabelle `OFF_CATEGORIES` in `js/refdb.js`), bei
-  eigenen Produkten über den Namen. Namensvorschlag bei OFF-Produkten absichtlich **nicht** (sonst
-  „Ritter Sport Vollmilch“ → Vollmilch).
+  eigenen Produkten über den Namen. Bei OFF-Produkten wird über den Namen **nie automatisch** verknüpft
+  (sonst „Ritter Sport Vollmilch“ → Vollmilch), nur als Vorschlag-Knopf, wenn die Kategorie unbekannt ist.
 - **Essbarer Anteil:** BLS-Werte gelten pro 100 g essbaren Anteil, ohne Abfallangabe. Startwerte für rohe
   Ware per Stichwort-Tabelle `EDIBLE` in `tools/gen_bls.py` (Banane 64 %, Kotelett 80 %, Ei 88 % …).
 - **Snapshot-Prinzip:** Jede Buchung speichert die verwendeten Werte (`snap`, `n`). Spätere Änderungen am

@@ -224,3 +224,25 @@ ok(pOld.entries.length === 1 && typeof pOld.entries[0].uid === 'string', 'altes 
   const twice = B.planImport(bkF, { entries: plF.entries, products: plF.products, meta: plF.meta, weights: plF.weights });
   ok(twice.summary.entriesNew === 0 && twice.products.length === 0 && twice.weights.length === 0, 'Backup vom 04.12.2026: zweimal einspielen doppelt nichts');
 }
+
+// Plausibilität (erste echte Daten: Milchbrötchen mit 134,5 g Kohlenhydraten, kcal aus kJ)
+ok(C.plausibility({ kcal: 350, fat: 3.5, carbs: 134.5, protein: 25.25, fiber: 3.5 }).some((t) => t.includes('höchstens 100 g')),
+  'Plausibilität: mehr als 100 g Nährstoffe pro 100 g');
+ok(C.plausibility({ kcal: 1150, fat: 3.5, carbs: 56, protein: 9 }).some((t) => t.includes('kJ statt kcal')), 'Plausibilität: kJ statt kcal erkannt');
+ok(!C.plausibility({ kcal: 40, fat: 0, carbs: 2.9, protein: 0.63, fiber: 0.17 }, 4.8).length &&
+  !C.plausibility({ kcal: 262, fat: 13, satFat: 4.1, carbs: 26, sugar: 3, fiber: 1.9, protein: 10, salt: 1.28 }).length &&
+  !C.plausibility({ kcal: 533, fat: 31, sugar: 49, protein: 7 }).length, 'Plausibilität: Bier (mit Alkohol), Pizza, Schokolade ohne KH-Angabe: kein Hinweis');
+
+// Produkt korrigiert → Buchung neu berechnen
+{
+  const mb = { id: 'mb', kind: 'barcode', name: 'Milch Brötchen', grams: 480, edible: 1, per100: { kcal: 561.663, carbs: 134.5 } };
+  const old = { ...C.makeEntry({ type: 'purchase', product: mb, per100: C.profileFor(mb), now: new Date('2026-12-04T15:56:48Z') }), id: 17 };
+  const fixed = { ...mb, per100: { kcal: 350, carbs: 58 }, spreadDays: 3 };
+  const re = C.recalcEntry(old, fixed, C.profileFor(fixed));
+  ok(re && re.kcal === 1680 && re.uid === old.uid && re.id === 17 && re.ts === old.ts && re.snap.spreadDays === 3,
+    'Buchung neu berechnet: 1680 kcal, Kennung, Zeitpunkt und Nummer bleiben, Vorrat übernommen');
+  ok(C.recalcEntry(re, fixed, { ...C.profileFor(fixed) }) === null, 'unverändert: keine Neuberechnung');
+  const w = { ...C.makeEntry({ type: 'waste', product: mb, per100: C.profileFor(mb), grams: 100 }), id: 18 };
+  const rw = C.recalcEntry(w, fixed, C.profileFor(fixed));
+  ok(rw.grams === 100 && rw.kcal === 350 && rw.snap.spreadDays == null, 'Weggeworfenes: Gramm bleiben, neue Werte, kein Vorrat');
+}

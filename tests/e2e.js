@@ -436,7 +436,7 @@ const askOk = async (pg) => {
   await p5.fill('#product-form [name=spreadDays]', '14');
   await p5.click('#pf-save');
   await p5.waitForSelector('#ask-dialog[open]');
-  ok((await p5.textContent('#ask-text')).includes('Auch den letzten Einkauf vom'), 'Vorrat geändert: Rückfrage für den letzten Einkauf');
+  ok((await p5.textContent('#ask-text')).includes('Die bisherige Buchung von „Steinofen-Pizza'), 'Vorrat geändert: Rückfrage, ob die bisherige Buchung neu berechnet wird');
   await p5.click('#ask-cancel');
   await p5.waitForTimeout(200);
   const sdProd = await p5.evaluate(async () => (await window.__korb.db.getProduct('4006381333931')).spreadDays);
@@ -533,6 +533,33 @@ const askOk = async (pg) => {
   await pE.waitForFunction(() => !document.querySelector('#pf-eggs').hidden && document.querySelector('#pf-ref-name').textContent === 'Hühnerei roh');
   const e2v = await eg();
   ok(e2v.grams === '580' && e2v.pct === '88', `Unbekannte Eier: Name „Eier …“ füllt 580 g, 88 %, Hühnerei roh (${JSON.stringify(e2v)})`);
+  await pE.click('#pf-cancel');
+  // Produkt korrigieren (L → M): bisherige Buchung neu berechnen
+  await pE.click('[data-view=products]');
+  await pE.click('#products li:has-text("Frische Eier")');
+  await pE.waitForSelector('#product-dialog[open]');
+  await pE.selectOption('#product-form [name=eggSize]', 'M');
+  await pE.click('#pf-save');
+  const recalcMsg = await askOk(pE);
+  await pE.waitForTimeout(300);
+  const eggAfter = await pE.evaluate(async () => (await window.__korb.db.allEntries()).filter((x) => x.productId === '4000000000112'));
+  ok(recalcMsg.includes('neu berechnen') && eggAfter.length === 1 && Math.round(eggAfter[0].kcal) === 689 && eggAfter[0].uid === eggEntry.uid,
+    `Produkt korrigiert: bisherige Buchung neu berechnet (${eggAfter.map((x) => x.kcal)} kcal), keine zweite Buchung`);
+  // Unmögliche Werte: Hinweis und Rückfrage beim Speichern
+  await pE.click('#products li:has-text("Frische Eier")');
+  await pE.waitForSelector('#product-dialog[open]');
+  ok(await pE.isHidden('#pf-plaus'), 'plausible Werte: kein Hinweis');
+  await pE.click('summary:has-text("Nährwerte pro 100 g")');
+  await pE.fill('#product-form [name=n_fat]', '10');
+  await pE.fill('#product-form [name=n_carbs]', '134.5');
+  await pE.fill('#product-form [name=n_protein]', '25');
+  await pE.waitForSelector('#pf-plaus:not([hidden])');
+  ok((await pE.textContent('#pf-plaus')).includes('höchstens 100 g'), 'unmögliche Werte: Hinweis im Formular');
+  await pE.click('#pf-save');
+  await pE.waitForSelector('#ask-dialog[open]');
+  ok((await pE.textContent('#ask-text')).includes('Trotzdem speichern'), 'Speichern mit unmöglichen Werten: Rückfrage');
+  await pE.click('#ask-cancel');
+  ok(await pE.isVisible('#product-dialog'), '„Korrigieren“: Formular bleibt offen');
   await pE.click('#pf-cancel');
   // Unter „Produkte“ etwas ohne Barcode suchen → Knopf führt zu „Ohne Barcode“
   await pE.click('[data-view=products]');

@@ -164,9 +164,9 @@
         <label data-kinds="barcode loose">Essbarer Anteil (%)<input name="ediblePct" type="number" inputmode="decimal" step="any" min="1" max="100"></label>
         <label data-kinds="barcode loose">Vorrat: reicht etwa (Tage)<input name="spreadDays" type="number" inputmode="numeric" step="1" min="0" max="365" placeholder="nur Großpackungen"></label>
       </div>
-      <p class="small" data-kinds="barcode loose">Vorrat: Die kcal werden in der Auswertung über die Tage verteilt
-        statt alle am Einkaufstag zu zählen (z. B. 5 kg Reis, reicht 40 Tage). Leer lassen für normale Einkäufe.
-        Beim Ändern fragt die App, ob es auch für den letzten Einkauf gelten soll; ältere im Verlauf antippen.</p>
+      <p id="pf-plaus" class="note warn" hidden></p>
+      <p class="small" data-kinds="barcode loose">Vorrat ist freiwillig: Er verteilt die kcal über die Tage, statt alle
+        am Einkaufstag zu zählen. Der Durchschnitt über mehrere Wochen gleicht das auch ohne aus; leer lassen ist in Ordnung.</p>
 
       <div data-kinds="barcode loose">
         <div class="ref-box">
