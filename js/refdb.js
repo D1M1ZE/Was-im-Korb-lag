@@ -89,6 +89,16 @@ const SYNONYMS = {
   schnitzel: 'schnitzel', kartoffeln: 'kartoffel', tomaten: 'tomate', apfel: 'apfel', apfelsine: 'orange',
   paprika: 'paprika', lauch: 'lauch', porree: 'porree', quark: 'quark', sahne: 'sahne', bier: 'bier',
   brokkoli: 'broccoli', mandarinen: 'mandarine', bananen: 'banane', zitronen: 'zitrone', gurke: 'gurke',
+  // Namen aus dem Laden, die der BLS anders nennt
+  salatgurke: 'gurke', salatgurken: 'gurke', schlangengurke: 'gurke', schlangengurken: 'gurke',
+  minigurke: 'gurke', minigurken: 'gurke', snackgurke: 'gurke', snackgurken: 'gurke', gurken: 'gurke',
+  rispentomate: 'tomate', rispentomaten: 'tomate', strauchtomate: 'tomate', strauchtomaten: 'tomate',
+  cherrytomate: 'tomate', cherrytomaten: 'tomate', kirschtomate: 'tomate', kirschtomaten: 'tomate',
+  cocktailtomate: 'tomate', cocktailtomaten: 'tomate',
+  kaiserbrotchen: 'weizenbrotchen', kaisersemmel: 'weizenbrotchen', wasserweck: 'weizenbrotchen', weck: 'weizenbrotchen',
+  rinderhack: 'rind hackfleisch', rinderhackfleisch: 'rind hackfleisch', schweinehack: 'schwein hackfleisch',
+  trauben: 'weintraube', weintrauben: 'weintraube', champignons: 'champignon', pilze: 'champignon',
+  mohrchen: 'mohre', rapunzel: 'feldsalat', lauchzwiebeln: 'lauchzwiebel', fruhlingszwiebeln: 'fruhlingszwiebel',
 };
 
 // Typische Einkäufe: werden bei der Suche bevorzugt

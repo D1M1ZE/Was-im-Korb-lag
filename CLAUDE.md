@@ -51,6 +51,10 @@ Bei jeder Änderung gilt:
   CSV bleiben roh. Weggeworfenes von einem laufenden Vorrat wird auf dessen Resttage verteilt. Top-Produkte
   zeigen „Vorrat vom TT.MM.“ (`howBought`), wenn der Kauf vor dem Zeitraum lag. Vorrat am Produkt ändern →
   Rückfrage, ob es auch für den letzten Einkauf gilt.
+- **Produkte-Tab = nur eigene Produkte.** Suche dort zeigt immer zusätzlich „„…“ ohne Barcode eintragen“
+  (springt mit Suchwort zu Eintragen → Ohne Barcode, `goLoose(q)` in ui.js); ebenso ein Link im Scan-Tab.
+  Ladennamen, die der BLS anders nennt (Salatgurke, Rispentomate, Kaiserbrötchen …), stehen in `SYNONYMS`
+  (js/refdb.js) – bei Rückmeldungen „nicht gefunden“ dort ergänzen.
 - **Frischetheke/Waage:** Barcodes mit Präfix 2 (EAN-13/EAN-8, `isInStoreCode` in scan.js) → Rückfrage,
   dann Tab „Ohne Barcode“ (oder trotzdem als Produkt). Bekannte Produkte werden normal gebucht.
 - **Eier** (Packung nennt Stück, keine Nährwerte, Eier sind von der Nährwert-Pflicht ausgenommen):

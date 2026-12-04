@@ -534,6 +534,13 @@ const askOk = async (pg) => {
   const e2v = await eg();
   ok(e2v.grams === '580' && e2v.pct === '88', `Unbekannte Eier: Name „Eier …“ füllt 580 g, 88 %, Hühnerei roh (${JSON.stringify(e2v)})`);
   await pE.click('#pf-cancel');
+  // Unter „Produkte“ etwas ohne Barcode suchen → Knopf führt zu „Ohne Barcode“
+  await pE.click('[data-view=products]');
+  await pE.fill('#product-search', 'Salatgurke');
+  await pE.click('#products li:has-text("ohne Barcode eintragen")');
+  await pE.waitForSelector('#loose-list li:has-text("Gurke roh")');
+  ok(await pE.isVisible('#seg-loose') && (await pE.inputValue('#loose-search')) === 'Salatgurke',
+    'Produkte: „Salatgurke“ → Knopf → Ohne Barcode findet „Gurke roh“');
   await ctxE.close();
 
   // Sicherheitsnetz für echte Daten: Handy mit altem Datenbank-Stand (Version 2, vor der festen
