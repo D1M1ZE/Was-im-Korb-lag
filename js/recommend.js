@@ -44,6 +44,7 @@ export function target(key, sex, kcal) {
   const r = REF[key];
   if (!r) return null;
   if (r.pct) return kcal > 0 ? (r.pct / 100) * kcal / r.kcalPerG : null;
+  if (r.m === r.f) return r.m; // gilt für alle, auch ohne Angabe
   return sex === 'f' ? r.f : sex === 'm' ? r.m : null;
 }
 
