@@ -61,6 +61,9 @@ export function mapProduct(barcode, p) {
   const unit = (p.product_quantity_unit || '').toLowerCase();
   if (grams != null && (unit === 'kg' || unit === 'l')) grams *= 1000;
   if (grams != null && unit === 'cl') grams *= 10;
+  // Andere Einheiten (Stück, „pièces“ …) sind keine Gramm. Bei Eiern steht dann
+  // die Anzahl in quantityText; die Eier-Hilfe im Formular rechnet daraus.
+  if (grams != null && unit && !['g', 'kg', 'ml', 'l', 'cl'].includes(unit)) grams = null;
 
   const cats = p.categories_tags || [];
   const alcoholVol = num(n.alcohol_100g) ?? num(n.alcohol);

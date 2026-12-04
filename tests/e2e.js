@@ -494,6 +494,48 @@ const askOk = async (pg) => {
     'Frischetheken-Barcode: Hinweis und Wechsel zu „Ohne Barcode“');
   await ctx5.close();
 
+  // Eier: Packung nennt Stück statt Gramm und keine Nährwerte
+  const ctxE = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const pE = await ctxE.newPage();
+  pE.on('pageerror', (e) => errors.push(e.message));
+  await ctxE.route(/openfoodfacts/, (route) => (route.request().url().includes('4000000000112')
+    ? route.fulfill({ json: { status: 1, product: {
+      product_name: 'Frische Eier aus Freilandhaltung', quantity: '10 Stück', product_quantity: '10', product_quantity_unit: '',
+      categories_tags: ['en:farming-products', 'en:eggs', 'en:chicken-eggs'], nutriments: {} } } })
+    : route.fulfill({ status: 404, json: { status: 0 } })));
+  await pE.goto('http://localhost:8765/');
+  await pE.fill('#manual-code', '4000000000112');
+  await pE.click('#manual-form button');
+  await pE.waitForSelector('#product-dialog[open]');
+  await pE.waitForFunction(() => document.querySelector('#pf-ref-name').textContent === 'Hühnerei roh');
+  const eg = () => pE.evaluate(() => {
+    const f = document.querySelector('#product-form');
+    return { box: !document.querySelector('#pf-eggs').hidden, count: f.eggCount.value, grams: f.grams.value, pct: f.ediblePct.value };
+  });
+  const e1v = await eg();
+  ok(e1v.box && e1v.count === '10' && e1v.grams === '580' && e1v.pct === '88',
+    `Eier aus Open Food Facts: 10 Stück × M = 580 g, 88 % essbar, Hühnerei roh (${JSON.stringify(e1v)})`);
+  await pE.selectOption('#product-form [name=eggSize]', 'L');
+  ok((await eg()).grams === '680', 'Größe L: 680 g');
+  await pE.click('#pf-save');
+  await pE.waitForTimeout(400);
+  const eggEntry = await pE.evaluate(async () => (await window.__korb.db.allEntries())[0]);
+  const eggProd = await pE.evaluate(async () => window.__korb.db.getProduct('4000000000112'));
+  ok(eggEntry && Math.round(eggEntry.kcal) === Math.round(680 * 0.88 * 135 / 100) && eggProd.eggCount === 10 && eggProd.eggSize === 'L',
+    `Eier gebucht: ${eggEntry && eggEntry.kcal} kcal, Produkt merkt 10 × L`);
+  // Unbekannte Eier: Name eintippen genügt
+  await pE.fill('#manual-code', '4000000000228');
+  await pE.click('#manual-form button');
+  await pE.waitForSelector('#product-dialog[open]');
+  await pE.waitForTimeout(300);
+  ok(await pE.isHidden('#pf-eggs'), 'unbekanntes Produkt: keine Eier-Hilfe, solange kein Name');
+  await pE.fill('#product-form [name=name]', 'Eier Bodenhaltung');
+  await pE.waitForFunction(() => !document.querySelector('#pf-eggs').hidden && document.querySelector('#pf-ref-name').textContent === 'Hühnerei roh');
+  const e2v = await eg();
+  ok(e2v.grams === '580' && e2v.pct === '88', `Unbekannte Eier: Name „Eier …“ füllt 580 g, 88 %, Hühnerei roh (${JSON.stringify(e2v)})`);
+  await pE.click('#pf-cancel');
+  await ctxE.close();
+
   // Sicherheitsnetz für echte Daten: Handy mit altem Datenbank-Stand (Version 2, vor der festen
   // Buchungs-Kennung) bekommt das Update. Nichts darf verloren gehen.
   const ctxM = await browser.newContext({ viewport: { width: 390, height: 844 } });
