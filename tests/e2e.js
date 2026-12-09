@@ -436,7 +436,7 @@ const askOk = async (pg) => {
   await p5.fill('#product-form [name=spreadDays]', '14');
   await p5.click('#pf-save');
   await p5.waitForSelector('#ask-dialog[open]');
-  ok((await p5.textContent('#ask-text')).includes('Auch den letzten Einkauf vom'), 'Vorrat geändert: Rückfrage für den letzten Einkauf');
+  ok((await p5.textContent('#ask-text')).includes('Die bisherige Buchung von „Steinofen-Pizza'), 'Vorrat geändert: Rückfrage, ob die bisherige Buchung neu berechnet wird');
   await p5.click('#ask-cancel');
   await p5.waitForTimeout(200);
   const sdProd = await p5.evaluate(async () => (await window.__korb.db.getProduct('4006381333931')).spreadDays);
@@ -534,6 +534,33 @@ const askOk = async (pg) => {
   const e2v = await eg();
   ok(e2v.grams === '580' && e2v.pct === '88', `Unbekannte Eier: Name „Eier …“ füllt 580 g, 88 %, Hühnerei roh (${JSON.stringify(e2v)})`);
   await pE.click('#pf-cancel');
+  // Produkt korrigieren (L → M): bisherige Buchung neu berechnen
+  await pE.click('[data-view=products]');
+  await pE.click('#products li:has-text("Frische Eier")');
+  await pE.waitForSelector('#product-dialog[open]');
+  await pE.selectOption('#product-form [name=eggSize]', 'M');
+  await pE.click('#pf-save');
+  const recalcMsg = await askOk(pE);
+  await pE.waitForTimeout(300);
+  const eggAfter = await pE.evaluate(async () => (await window.__korb.db.allEntries()).filter((x) => x.productId === '4000000000112'));
+  ok(recalcMsg.includes('neu berechnen') && eggAfter.length === 1 && Math.round(eggAfter[0].kcal) === 689 && eggAfter[0].uid === eggEntry.uid,
+    `Produkt korrigiert: bisherige Buchung neu berechnet (${eggAfter.map((x) => x.kcal)} kcal), keine zweite Buchung`);
+  // Unmögliche Werte: Hinweis und Rückfrage beim Speichern
+  await pE.click('#products li:has-text("Frische Eier")');
+  await pE.waitForSelector('#product-dialog[open]');
+  ok(await pE.isHidden('#pf-plaus'), 'plausible Werte: kein Hinweis');
+  await pE.click('summary:has-text("Nährwerte pro 100 g")');
+  await pE.fill('#product-form [name=n_fat]', '10');
+  await pE.fill('#product-form [name=n_carbs]', '134.5');
+  await pE.fill('#product-form [name=n_protein]', '25');
+  await pE.waitForSelector('#pf-plaus:not([hidden])');
+  ok((await pE.textContent('#pf-plaus')).includes('höchstens 100 g'), 'unmögliche Werte: Hinweis im Formular');
+  await pE.click('#pf-save');
+  await pE.waitForSelector('#ask-dialog[open]');
+  ok((await pE.textContent('#ask-text')).includes('Trotzdem speichern'), 'Speichern mit unmöglichen Werten: Rückfrage');
+  await pE.click('#ask-cancel');
+  ok(await pE.isVisible('#product-dialog'), '„Korrigieren“: Formular bleibt offen');
+  await pE.click('#pf-cancel');
   // Unter „Produkte“ etwas ohne Barcode suchen → Knopf führt zu „Ohne Barcode“
   await pE.click('[data-view=products]');
   await pE.fill('#product-search', 'Salatgurke');
@@ -599,6 +626,63 @@ const askOk = async (pg) => {
   ok(true, '„Aktualisieren“: neue Version aktiv, Seite neu geladen');
   swExtra = '';
   await ctx6.close();
+
+  // 14) In der Android-App (window.KorbAndroid): Speichern/Teilen über die App
+  const ctxA = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await ctxA.addInitScript(() => {
+    window.__calls = [];
+    window.__saveAnswer = true;
+    window.KorbAndroid = {
+      saveFile(name, mime, b64) {
+        window.__calls.push({ fn: 'save', name, mime, text: decodeURIComponent(escape(atob(b64))) });
+        setTimeout(() => window.korbAndroidSaved(window.__saveAnswer), 50);
+      },
+      shareFile(name, mime, b64) { window.__calls.push({ fn: 'shareFile', name, mime, len: b64.length }); return true; },
+      shareText(title, text) { window.__calls.push({ fn: 'shareText', title, len: text.length }); },
+      copyText(text) { window.__calls.push({ fn: 'copy', len: text.length }); return true; },
+      version() { return '1.0'; },
+    };
+  });
+  const pA = await ctxA.newPage();
+  pA.on('pageerror', (e) => errors.push(e.message));
+  await pA.goto('http://localhost:8765/');
+  await pA.click('#data-btn');
+  await pA.click('#dd-dev summary');
+  await pA.click('#dd-demo-add');
+  await pA.waitForTimeout(400);
+  ok(await pA.isVisible('#dd-backup-share') && await pA.isVisible('#dd-sum-share') &&
+    (await pA.textContent('#dd-version')).includes('Android-App 1.0') && !(await pA.isVisible('#dd-apk')),
+  'Android-App: Teilen-Knöpfe und Version sichtbar, kein Download-Hinweis');
+  // Abbrechen beim Speicherort: kein Backup vermerkt
+  await pA.evaluate(() => { window.__saveAnswer = false; });
+  await pA.click('#dd-backup');
+  await pA.waitForTimeout(300);
+  ok((await pA.textContent('#dd-status')).includes('Noch kein Backup'), 'Android-App: Speichern abgebrochen → kein Backup vermerkt');
+  await pA.evaluate(() => { window.__saveAnswer = true; });
+  await pA.click('#dd-backup');
+  await pA.waitForFunction(() => document.querySelector('#dd-status').textContent.includes('Letztes Backup'));
+  let calls = await pA.evaluate(() => window.__calls);
+  const saved = calls.filter((c) => c.fn === 'save').pop();
+  ok(saved && saved.name.endsWith('.json') && JSON.parse(saved.text).entries.length > 40, 'Android-App: Backup als Datei übergeben (vollständig, mit Umlauten lesbar)');
+  await pA.click('#dd-backup-share');
+  await pA.click('#dd-sum-share');
+  await pA.click('#dd-sum-copy');
+  await pA.click('#dd-csv');
+  await pA.waitForTimeout(400);
+  calls = await pA.evaluate(() => window.__calls);
+  ok(['shareFile', 'shareText', 'copy'].every((f) => calls.some((c) => c.fn === f)) &&
+    calls.some((c) => c.fn === 'save' && c.name.endsWith('.csv')), 'Android-App: Teilen, Kopieren, CSV laufen über die App');
+  await ctxA.close();
+  // Im Android-Browser: Hinweis mit Download-Link zur App
+  const ctxB = await browser.newContext({ viewport: { width: 390, height: 844 }, userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/120 Mobile' });
+  const pB = await ctxB.newPage();
+  pB.on('pageerror', (e) => errors.push(e.message));
+  await pB.goto('http://localhost:8765/');
+  await pB.click('#data-btn');
+  const apkRes = await pB.request.get('http://localhost:8765/' + await pB.getAttribute('#dd-apk a', 'href'));
+  ok(await pB.isVisible('#dd-apk') && apkRes.ok() && (await apkRes.body()).subarray(0, 2).toString() === 'PK',
+    'Android-Browser: Link „Android-App herunterladen“ führt zur APK');
+  await ctxB.close();
 
   ok((await n()) === 6, 'Buchungen gesamt: ' + await n());
   ok(errors.length === 0, 'keine JS-Fehler ' + JSON.stringify(errors));

@@ -107,6 +107,23 @@ Für die App umgerechnet (Auswahl von 40 Nährwerten, Einheiten angepasst) mit `
 Nach Änderungen an App-Dateien `node tools/sw-version.mjs --write` ausführen (erhöht die Version in `sw.js`),
 sonst lädt das Handy weiter die alte Version aus dem Cache. `node tests/unit.mjs` meldet, wenn das vergessen wurde.
 
+## Android-App
+
+`android/` enthält eine kleine Android-Hülle: Sie zeigt die Web-App von GitHub Pages in einem
+eigenen App-Fenster (Kamera, Speichern und Teilen von Dateien laufen über Android). Updates der
+Web-App kommen wie gewohnt von selbst. Bauen ohne Android Studio:
+
+```bash
+sudo apt-get install android-sdk-platform-23 aapt apksigner zipalign dalvik-exchange
+KORB_KEYSTORE=~/korb-release.jks KORB_KS_PASS=… android/build.sh
+```
+
+**Herunterladen:** https://d1m1ze.github.io/Was-im-Korb-lag/download/korb.apk (auch als Link im
+Daten-Dialog, wenn die Seite im Android-Browser läuft).
+
+Die Daten der App liegen getrennt vom Browser. Umzug: im Browser Backup speichern, in der App
+einspielen.
+
 ## Tests
 
 ```bash

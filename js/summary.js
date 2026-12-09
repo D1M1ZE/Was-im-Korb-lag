@@ -29,6 +29,9 @@ export function buildSummary({ entries, weights = [], from, to, firstDate, sex }
 
   L.push('## Zeitraum', '');
   L.push(`${dLong(from)} bis ${dLong(to)} (${s.nDays} ${s.nDays === 1 ? 'Tag' : 'Tage'}), ${s.count} Buchungen.`);
+  if (s.nDays < 7) {
+    L.push('Achtung: Der Zeitraum ist kürzer als eine Woche. Ein Einkauf reicht meist mehrere Tage, die Werte pro Tag sind deshalb viel zu hoch. Bitte nur grob auswerten.');
+  }
   if (stats.inRampUp(from, firstDate)) {
     L.push(`Achtung: Ich erfasse erst seit ${dLong(firstDate)}. In den ersten ${stats.RAMP_UP_DAYS} Tagen sind die Werte zu niedrig, weil Vorräte von vorher fehlen.`);
   }
@@ -71,7 +74,9 @@ export function buildSummary({ entries, weights = [], from, to, firstDate, sex }
   if (s.alcohol.kcal > 0 || s.alcohol.grams > 0) {
     L.push('## Alkohol', '');
     L.push(`- ${fmt(s.alcohol.perDay)} kcal pro Tag aus alkoholischen Getränken (${pct(s.alcohol.share)} aller kcal)`);
-    L.push(`- ${fmt(s.alcohol.gramsPerWeek)} g reiner Alkohol pro Woche`);
+    L.push(s.nDays >= 7
+      ? `- ${fmt(s.alcohol.gramsPerWeek)} g reiner Alkohol pro Woche`
+      : `- ${fmt(s.alcohol.grams)} g reiner Alkohol im Zeitraum`);
     if (s.alcohol.top.length) L.push('- Getränke: ' + s.alcohol.top.slice(0, 5).map((p) => `${p.name} (${stats.howBought(p)})`).join(', '));
     L.push('');
   }
@@ -99,7 +104,7 @@ export function buildSummary({ entries, weights = [], from, to, firstDate, sex }
     const ref = c ? `${targetText(c, n.unit, fmtAmount)}` : '';
     const rate = !c ? '' : c.status === 'unsure' ? STATUS_TEXT.unsure
       : `${STATUS_TEXT[c.status]} (${pct(c.ratio)}${c.projectedUsed ? ', hochgerechnet' : ''})`;
-    L.push(`| ${n.label} | ${fmtAmount(v)} ${n.unit} | ${ref} | ${rate} | ${cov(n.key)} % |`);
+    L.push(`| ${n.label} | ${fmtAmount(v)} ${n.unit} | ${ref} | ${rate} | ${n.key === 'alcohol' ? '–' : cov(n.key) + ' %'} |`);
   }
   L.push('');
   L.push(`Richtwerte: ${SOURCE}${sex ? `, für ${sex === 'f' ? 'Frauen' : 'Männer'}` : ''}. ` +

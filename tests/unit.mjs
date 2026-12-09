@@ -161,8 +161,9 @@ ok(B.parseBackup(JSON.stringify({ ...bk, weights: undefined })).weights.length =
 const R = await import('../js/recommend.js');
 ok(R.compare('fiber', 18, 'm', 2000).status === 'low' && R.compare('salt', 8, 'f', 2000).status === 'high' && R.compare('protein', 60, 'm', 2000).status === 'ok',
   'Richtwerte: 18 g Ballaststoffe zu wenig, 8 g Salz zu viel, 60 g Eiweiß passt');
-ok(Math.abs(R.target('satFat', 'm', 2700) - 30) < 1e-9 && R.target('iron', 'f') === 16 && R.compare('fiber', 18, undefined, 2000) === null,
-  'gesättigte Fette 10 % von 2700 kcal = 30 g; Eisen Frauen 16 mg; ohne Geschlecht kein Vergleich');
+ok(Math.abs(R.target('satFat', 'm', 2700) - 30) < 1e-9 && R.target('iron', 'f') === 16 && R.compare('protein', 60, undefined, 2000) === null &&
+  R.compare('salt', 8, undefined, 2000).status === 'high' && R.compare('fiber', 18, undefined, 2000).status === 'low',
+  'gesättigte Fette 10 % von 2700 kcal = 30 g; Eisen Frauen 16 mg; ohne Geschlecht: Eiweiß offen, Salz und Ballaststoffe gleich für alle');
 const Su = await import('../js/summary.js');
 const sumEntries = St.spreadEntries(C.withEstimates([...es, { ...e1, date: '2026-11-26', ts: '2026-11-26T11:00:00.000Z' }]));
 const txt = Su.buildSummary({ entries: sumEntries, weights: wts, from: '2026-11-23', to: '2026-12-02', firstDate: '2026-11-23', sex: 'm' });
@@ -170,6 +171,11 @@ ok(txt.startsWith('# Meine Ernährungsdaten') && txt.includes('Ich möchte abneh
 ok(/1\. Chips: 200 kcal pro Tag/.test(txt) && txt.includes('Alkohol') && txt.includes('Achtung: Ich erfasse erst seit'), 'Top-Produkte (kcal pro Tag), Alkohol, Anlauf-Hinweis');
 ok(/\| Salz \| [\d,]+ g \| höchstens 6 g \|/.test(txt) && txt.includes('für Männer'), 'Nährstoff-Tabelle mit Richtwerten');
 ok(txt.includes('## Gewicht') && txt.includes('Auswärts essen'), 'Gewicht und Auswärts-Abschnitt');
+{
+  const t1 = Su.buildSummary({ entries: sumEntries, weights: [], from: '2026-11-26', to: '2026-11-26', firstDate: '2026-11-23' });
+  ok(t1.includes('kürzer als eine Woche') && !/pro Woche\n/.test(t1) && /\| Salz \| [^|]+\| höchstens 6 g \|/.test(t1),
+    'kurzer Zeitraum: Warnung, Alkohol nicht pro Woche hochgerechnet, Salz auch ohne Geschlecht bewertet');
+}
 ok(R.compare('zinc', 1.4, 'm', 2000, 0.07).status === 'unsure' && R.compare('protein', 50, 'm', 2000, 0.8).status === 'ok' &&
   Math.abs(R.compare('protein', 50, 'm', 2000, 0.8).projected - 62.5) < 1e-9, 'wenig erfasst: keine Bewertung; 80 % erfasst: hochgerechnet');
 
@@ -217,4 +223,26 @@ ok(pOld.entries.length === 1 && typeof pOld.entries[0].uid === 'string', 'altes 
   ok(csvF.split('\r\n').filter(Boolean).length === 8 && !/NaN|undefined/.test(csvF), 'Backup vom 04.12.2026: CSV mit 7 Zeilen, ohne Fehlwerte');
   const twice = B.planImport(bkF, { entries: plF.entries, products: plF.products, meta: plF.meta, weights: plF.weights });
   ok(twice.summary.entriesNew === 0 && twice.products.length === 0 && twice.weights.length === 0, 'Backup vom 04.12.2026: zweimal einspielen doppelt nichts');
+}
+
+// Plausibilität (erste echte Daten: Milchbrötchen mit 134,5 g Kohlenhydraten, kcal aus kJ)
+ok(C.plausibility({ kcal: 350, fat: 3.5, carbs: 134.5, protein: 25.25, fiber: 3.5 }).some((t) => t.includes('höchstens 100 g')),
+  'Plausibilität: mehr als 100 g Nährstoffe pro 100 g');
+ok(C.plausibility({ kcal: 1150, fat: 3.5, carbs: 56, protein: 9 }).some((t) => t.includes('kJ statt kcal')), 'Plausibilität: kJ statt kcal erkannt');
+ok(!C.plausibility({ kcal: 40, fat: 0, carbs: 2.9, protein: 0.63, fiber: 0.17 }, 4.8).length &&
+  !C.plausibility({ kcal: 262, fat: 13, satFat: 4.1, carbs: 26, sugar: 3, fiber: 1.9, protein: 10, salt: 1.28 }).length &&
+  !C.plausibility({ kcal: 533, fat: 31, sugar: 49, protein: 7 }).length, 'Plausibilität: Bier (mit Alkohol), Pizza, Schokolade ohne KH-Angabe: kein Hinweis');
+
+// Produkt korrigiert → Buchung neu berechnen
+{
+  const mb = { id: 'mb', kind: 'barcode', name: 'Milch Brötchen', grams: 480, edible: 1, per100: { kcal: 561.663, carbs: 134.5 } };
+  const old = { ...C.makeEntry({ type: 'purchase', product: mb, per100: C.profileFor(mb), now: new Date('2026-12-04T15:56:48Z') }), id: 17 };
+  const fixed = { ...mb, per100: { kcal: 350, carbs: 58 }, spreadDays: 3 };
+  const re = C.recalcEntry(old, fixed, C.profileFor(fixed));
+  ok(re && re.kcal === 1680 && re.uid === old.uid && re.id === 17 && re.ts === old.ts && re.snap.spreadDays === 3,
+    'Buchung neu berechnet: 1680 kcal, Kennung, Zeitpunkt und Nummer bleiben, Vorrat übernommen');
+  ok(C.recalcEntry(re, fixed, { ...C.profileFor(fixed) }) === null, 'unverändert: keine Neuberechnung');
+  const w = { ...C.makeEntry({ type: 'waste', product: mb, per100: C.profileFor(mb), grams: 100 }), id: 18 };
+  const rw = C.recalcEntry(w, fixed, C.profileFor(fixed));
+  ok(rw.grams === 100 && rw.kcal === 350 && rw.snap.spreadDays == null, 'Weggeworfenes: Gramm bleiben, neue Werte, kein Vorrat');
 }

@@ -63,6 +63,19 @@ Bei jeder Änderung gilt:
   `bls:E111100`, 88 % essbar. Produkt merkt `eggCount`/`eggSize` (optional). Allgemein: Neues Produkt
   ohne eigene kcal übernimmt den essbaren Anteil der BLS-Referenz. OFF-Mengen mit anderer Einheit als
   g/kg/ml/l/cl werden nicht mehr als Gramm gelesen.
+- **Plausibilität** (`plausibility` in calc.js): Makros + Ballaststoffe + Salz > 100 g, Zucker > KH,
+  gesättigte > Fett, kcal weicht > 25 % von 9·Fett + 4·KH + 4·Eiweiß + 2·Ballaststoffe + 7·Alkohol ab
+  (nur wenn Fett, KH und Eiweiß alle da sind; erkennt kJ statt kcal). Hinweis im Produktformular,
+  Rückfrage beim Speichern. Anlass: OFF-Daten der Milchbrötchen (kcal aus kJ, 134,5 g KH).
+- **Produkt bearbeiten → bisherige Buchungen neu berechnen?** (`recalcEntry` in calc.js, `offerRecalc` in
+  product-form.js). Einkauf: Packungsgröße, Anteil, Vorrat vom Produkt; ohne Barcode/weggeworfen: Gramm und
+  Anteil bleiben. Kennung, Zeitpunkt, Nummer bleiben. Ersetzt „Vorrat für letzten Einkauf“. Anlass: Nutzer
+  hat zum Korrigieren gelöscht und neu gescannt → doppelte Buchung.
+- **Vorrat ist freiwillig.** Der Nutzer will damit nicht arbeiten (kauft nach, wenn leer; der Schnitt über
+  Wochen gleicht das aus). Nicht weiter darauf drängen.
+- **Referenz-Vorschlag:** Kategorie zuerst (`OFF_CATEGORIES`, im Dezember 2026 um Brot, Würstchen, Tomaten,
+  Soja, Fertiggerichte ergänzt); kennt die App die Kategorie nicht, Vorschlag über den Namen (nur Knopf).
+  Suche wertet längere Trefferwörter höher (`cappuccino` vor `schoko`).
 - **Gewicht:** Store `weights` (`{date, kg, ts}`, ein Wert pro Tag, IndexedDB-Version 2). Karte in der
   Auswertung: letzter Wert, Trend (Regressionsgerade, `weightTrend`), SVG-Kurve, Liste. Geschätzter
   Verbrauch (`energyEstimate`) = Ø gegessen − Steigung × 7700, erst nach Anlaufphase und ab 21 Tagen Abstand.
@@ -93,6 +106,20 @@ Bei jeder Änderung gilt:
   Beim Zurückkehren in die App `reg.update()`.
 - Eingaben, die formal gültig sind, aber nicht passen (0 g, leere kcal): `complain(input, text)` in ui.js
   zeigt die Meldung am Feld (sonst brach die App still ab).
+- **Android-App** (`android/`, seit 09.12.2026): kleine Hülle (WebView), lädt die Web-App von
+  `https://d1m1ze.github.io/Was-im-Korb-lag/`; Updates kommen weiter über GitHub Pages + Service Worker, die
+  APK muss dafür nicht neu installiert werden. Die Hülle erledigt Kamera-Erlaubnis, Dateiauswahl, Zurück-Taste
+  (schließt offenen Dialog) und stellt `window.KorbAndroid` bereit (`saveFile` mit Speicherort-Auswahl →
+  `window.korbAndroidSaved(ok)`, `shareFile`, `shareText`, `copyText`, `version`); `js/data-dialog.js` nutzt
+  das, wenn vorhanden (Browser-Test 14 simuliert es). Gebaut ohne Gradle mit `android/build.sh` (Ubuntu-Pakete,
+  gegen Android 6 kompiliert, darum nur APIs bis 23 bzw. alte Formen wie `shouldOverrideUrlLoading(String)`).
+  **Signierschlüssel liegt nicht im Repo** (öffentlich); der Nutzer hat ihn bekommen. Neue APK nur mit
+  demselben Schlüssel über die alte installierbar – sonst deinstallieren, und dabei gehen die Daten der App
+  verloren (vorher Backup!). Die Daten der App sind vom Browser getrennt: Umzug per Backup.
+  **Download:** `download/korb.apk` liegt im Repo (build.sh kopiert sie dorthin) und ist über GitHub Pages
+  unter `https://d1m1ze.github.io/Was-im-Korb-lag/download/korb.apk` erreichbar; im Android-Browser zeigt der
+  Daten-Dialog den Link (`#dd-apk`). Der Service Worker lässt `.apk` aus. GitHub-Releases kann diese
+  Cloud-Umgebung nicht anlegen (403). Neue APK-Version: `versionCode`/`versionName` im Manifest erhöhen.
 - Eigener Rückfrage-Dialog `ask()` (js/ui.js) statt `confirm()`. Toasts wandern in den obersten offenen
   Dialog, sonst wären sie dahinter nicht antippbar.
 
@@ -132,8 +159,8 @@ Bei jeder Änderung gilt:
   entfernt.
 - **Packungswerte haben Vorrang**, fehlende Werte kommen aus einem verknüpften BLS-Eintrag (`refId`).
   Vorschlag: bei OFF-Produkten über `categories_tags` (Tabelle `OFF_CATEGORIES` in `js/refdb.js`), bei
-  eigenen Produkten über den Namen. Namensvorschlag bei OFF-Produkten absichtlich **nicht** (sonst
-  „Ritter Sport Vollmilch“ → Vollmilch).
+  eigenen Produkten über den Namen. Bei OFF-Produkten wird über den Namen **nie automatisch** verknüpft
+  (sonst „Ritter Sport Vollmilch“ → Vollmilch), nur als Vorschlag-Knopf, wenn die Kategorie unbekannt ist.
 - **Essbarer Anteil:** BLS-Werte gelten pro 100 g essbaren Anteil, ohne Abfallangabe. Startwerte für rohe
   Ware per Stichwort-Tabelle `EDIBLE` in `tools/gen_bls.py` (Banane 64 %, Kotelett 80 %, Ei 88 % …).
 - **Snapshot-Prinzip:** Jede Buchung speichert die verwendeten Werte (`snap`, `n`). Spätere Änderungen am
@@ -196,6 +223,7 @@ Bei jeder Änderung gilt:
 | `js/scanner.js` | Kamera + Decodier-Schleife, Prüfziffer |
 | `data/bls.json` | BLS kompakt (`keys` + `[code, name, werte[], essbar?]`), ~1,8 MB |
 | `tools/gen_bls.py` | erzeugt `data/bls.json` aus `BLS_4_0_Daten_2025_DE.xlsx` (nicht im Repo; blsdb.de/download) |
+| `android/` | Android-Hülle (WebView, `MainActivity.java`, `ShareProvider.java`, `build.sh`) |
 | `sw.js` | Service Worker, Cache-first (nur eigener Cache). **Nach jeder Änderung an App-Dateien `node tools/sw-version.mjs --write`** (Fingerabdruck `HASH`, erhöht `VERSION`); der Unit-Test prüft das und ob jede `js/*.js` in `FILES` steht. `data/bls.json` steht in `DATA_FILES` und liegt im eigenen Speicher `korb-data-<DATA_HASH>`, wird also nur bei Änderung neu geladen |
 
 **Datenmodell (Kurzform)**
