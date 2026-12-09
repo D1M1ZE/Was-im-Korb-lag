@@ -3,8 +3,8 @@
      Die App selbst kommt von GitHub Pages und aktualisiert sich wie bisher von allein. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.github.d1m1ze.korb"
-    android:versionCode="1"
-    android:versionName="1.0">
+    android:versionCode="2"
+    android:versionName="1.1">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 

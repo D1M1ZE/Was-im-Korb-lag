@@ -88,6 +88,11 @@ public class MainActivity extends Activity {
                 && u.getPath() != null && (u.getPath() + "/").startsWith(ORIGIN_PATH);
     }
 
+    /** Kamera-Anfragen nennen nur den Ursprung (https://d1m1ze.github.io/), ohne Pfad. */
+    static boolean isOwnOrigin(Uri u) {
+        return u != null && "https".equals(u.getScheme()) && ORIGIN_HOST.equals(u.getHost());
+    }
+
     // ------------------------------------------------------------ Seiten laden
 
     private class Client extends WebViewClient {
@@ -126,7 +131,7 @@ public class MainActivity extends Activity {
     private class Chrome extends WebChromeClient {
         @Override
         public void onPermissionRequest(PermissionRequest request) {
-            if (!isOwn(request.getOrigin())) { request.deny(); return; }
+            if (!isOwnOrigin(request.getOrigin())) { request.deny(); return; }
             boolean wantsCamera = false;
             for (String r : request.getResources()) {
                 if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) wantsCamera = true;
@@ -165,6 +170,15 @@ public class MainActivity extends Activity {
             pendingPermission.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
         } else {
             pendingPermission.deny();
+            // „Nicht mehr fragen“ bzw. zweimal abgelehnt: Android fragt nicht mehr,
+            // dann direkt die App-Einstellungen öffnen
+            if (!shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
+                toast("Bitte unter Berechtigungen die Kamera erlauben.");
+                try {
+                    startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:" + getPackageName())));
+                } catch (Exception e) { /* egal */ }
+            }
         }
         pendingPermission = null;
     }

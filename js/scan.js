@@ -40,7 +40,11 @@ export function stopCamera() {
 
 function cameraError(err) {
   const n = err && err.name;
-  if (n === 'NotAllowedError') return 'Kamera-Zugriff verweigert. Bitte in den Browser-Einstellungen erlauben.';
+  if (n === 'NotAllowedError') {
+    return window.KorbAndroid
+      ? 'Kamera-Zugriff verweigert. Bitte in den Android-Einstellungen erlauben: Apps → Korb → Berechtigungen → Kamera.'
+      : 'Kamera-Zugriff verweigert. Bitte in den Browser-Einstellungen erlauben.';
+  }
   if (n === 'NotFoundError' || n === 'OverconstrainedError') return 'Keine Kamera gefunden. Barcode kann unten eingetippt werden.';
   if (n === 'InsecureContext' || !window.isSecureContext) return 'Kamera braucht HTTPS.';
   return 'Kamera konnte nicht gestartet werden (' + (n || err) + ').';
