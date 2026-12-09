@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android-Hülle für „Was im Korb lag“: zeigt die Web-App in einem eigenen Fenster.
+     Die App selbst kommt von GitHub Pages und aktualisiert sich wie bisher von allein. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="io.github.d1m1ze.korb"
+    android:versionCode="1"
+    android:versionName="1.0">
+
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
+    <application
+        android:label="Korb"
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:theme="@style/KorbTheme">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|screenSize|keyboardHidden|keyboard|uiMode"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Gibt Dateien (Backup, CSV) an das Teilen-Menü weiter -->
+        <provider
+            android:name=".ShareProvider"
+            android:authorities="io.github.d1m1ze.korb.share"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>

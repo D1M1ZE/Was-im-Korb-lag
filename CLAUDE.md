@@ -106,6 +106,16 @@ Bei jeder Änderung gilt:
   Beim Zurückkehren in die App `reg.update()`.
 - Eingaben, die formal gültig sind, aber nicht passen (0 g, leere kcal): `complain(input, text)` in ui.js
   zeigt die Meldung am Feld (sonst brach die App still ab).
+- **Android-App** (`android/`, seit 09.12.2026): kleine Hülle (WebView), lädt die Web-App von
+  `https://d1m1ze.github.io/Was-im-Korb-lag/`; Updates kommen weiter über GitHub Pages + Service Worker, die
+  APK muss dafür nicht neu installiert werden. Die Hülle erledigt Kamera-Erlaubnis, Dateiauswahl, Zurück-Taste
+  (schließt offenen Dialog) und stellt `window.KorbAndroid` bereit (`saveFile` mit Speicherort-Auswahl →
+  `window.korbAndroidSaved(ok)`, `shareFile`, `shareText`, `copyText`, `version`); `js/data-dialog.js` nutzt
+  das, wenn vorhanden (Browser-Test 14 simuliert es). Gebaut ohne Gradle mit `android/build.sh` (Ubuntu-Pakete,
+  gegen Android 6 kompiliert, darum nur APIs bis 23 bzw. alte Formen wie `shouldOverrideUrlLoading(String)`).
+  **Signierschlüssel liegt nicht im Repo** (öffentlich); der Nutzer hat ihn bekommen. Neue APK nur mit
+  demselben Schlüssel über die alte installierbar – sonst deinstallieren, und dabei gehen die Daten der App
+  verloren (vorher Backup!). Die Daten der App sind vom Browser getrennt: Umzug per Backup.
 - Eigener Rückfrage-Dialog `ask()` (js/ui.js) statt `confirm()`. Toasts wandern in den obersten offenen
   Dialog, sonst wären sie dahinter nicht antippbar.
 
@@ -209,6 +219,7 @@ Bei jeder Änderung gilt:
 | `js/scanner.js` | Kamera + Decodier-Schleife, Prüfziffer |
 | `data/bls.json` | BLS kompakt (`keys` + `[code, name, werte[], essbar?]`), ~1,8 MB |
 | `tools/gen_bls.py` | erzeugt `data/bls.json` aus `BLS_4_0_Daten_2025_DE.xlsx` (nicht im Repo; blsdb.de/download) |
+| `android/` | Android-Hülle (WebView, `MainActivity.java`, `ShareProvider.java`, `build.sh`) |
 | `sw.js` | Service Worker, Cache-first (nur eigener Cache). **Nach jeder Änderung an App-Dateien `node tools/sw-version.mjs --write`** (Fingerabdruck `HASH`, erhöht `VERSION`); der Unit-Test prüft das und ob jede `js/*.js` in `FILES` steht. `data/bls.json` steht in `DATA_FILES` und liegt im eigenen Speicher `korb-data-<DATA_HASH>`, wird also nur bei Änderung neu geladen |
 
 **Datenmodell (Kurzform)**

@@ -1,2 +1,3 @@
 tests/.cache/
 node_modules/
+android/build/

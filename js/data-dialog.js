@@ -10,6 +10,26 @@ import { $, fmt, nav, toast, refresh, ask, applyUpdate } from './ui.js';
 
 const dataDlg = $('#data-dialog');
 
+// In der Android-App (android/) gibt es window.KorbAndroid: Ein WebView kann von
+// sich aus keine Dateien herunterladen oder teilen, das übernimmt die App.
+const android = window.KorbAndroid || null;
+
+async function toBase64(blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+// Android fragt, wohin gespeichert wird. true = gespeichert, false = abgebrochen.
+async function androidSave(blob, name) {
+  const b64 = await toBase64(blob);
+  return new Promise((resolve) => {
+    window.korbAndroidSaved = (ok) => { window.korbAndroidSaved = null; resolve(!!ok); };
+    android.saveFile(name, blob.type || 'application/octet-stream', b64);
+  });
+}
+
 export async function updateDataStatus() {
   const [entries, products, last] = await Promise.all([db.allEntries(), db.allProducts(), db.getMeta('lastBackup')]);
   const first = entries.map((e) => e.ts).sort()[0];
@@ -31,18 +51,20 @@ export async function updateDataStatus() {
 export async function openDataDialog() {
   await updateDataStatus();
   // „Teilen“ nur zeigen, wenn der Browser Dateien teilen kann
-  const canShare = !!(navigator.canShare && navigator.canShare({ files: [new File(['x'], 'x.csv', { type: 'text/csv' })] }));
+  const canShare = !!android || !!(navigator.canShare && navigator.canShare({ files: [new File(['x'], 'x.csv', { type: 'text/csv' })] }));
   $('#dd-backup-share').hidden = !canShare;
   $('#dd-csv-share').hidden = !canShare;
-  $('#dd-sum-share').hidden = !navigator.share;
+  $('#dd-sum-share').hidden = !android && !navigator.share;
   $('#dd-sex').value = (await db.getMeta('sex')) || '';
-  $('#dd-version').textContent = `App-Version: ${await appVersion()}`;
+  $('#dd-version').textContent = `App-Version: ${await appVersion()}${android ? ` · Android-App ${android.version()}` : ''}`;
   $('#dd-update-box').hidden = !nav.updateWorker;
   if (!dataDlg.open) dataDlg.showModal();
 }
 
-// Datei herunterladen (landet bei Android unter „Downloads“)
-function download(blob, name) {
+// Datei herunterladen (landet bei Android unter „Downloads“).
+// In der Android-App: Speicherort wählen; gibt dann true/false zurück.
+async function download(blob, name) {
+  if (android) return androidSave(blob, name);
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -56,6 +78,7 @@ function download(blob, name) {
 // Über das Teilen-Menü des Handys weitergeben (Mail, Cloud, Claude-App …).
 // Gibt false zurück, wenn abgebrochen.
 async function share(blob, name) {
+  if (android) return android.shareFile(name, blob.type || 'application/octet-stream', await toBase64(blob));
   const file = new File([blob], name, { type: blob.type });
   try {
     await navigator.share({ files: [file], title: name });
@@ -77,13 +100,14 @@ async function saveBackup(viaShare) {
     const blob = await backupBlob();
     const name = backup.fileName('backup', localDate());
     if (viaShare) { if (!(await share(blob, name))) return; }
-    else download(blob, name);
+    else if ((await download(blob, name)) === false) return;
     // Ob ein Download wirklich angekommen ist, erfährt die App nicht. Deshalb lässt
     // sich das Backup im Hinweis zurücknehmen; dann kommt die Erinnerung wieder.
     const before = await db.getMeta('lastBackup');
     await db.setMeta('lastBackup', new Date().toISOString());
     await updateDataStatus();
-    if (viaShare) toast('Backup geteilt.');
+    if (viaShare) toast(android ? 'Backup zum Teilen übergeben.' : 'Backup geteilt.');
+    else if (android) toast(`Backup gespeichert: ${name}`);
     else {
       toast(`Backup gespeichert: ${name}`, 'Hat nicht geklappt', async () => {
         await db.setMeta('lastBackup', before || null);
@@ -109,6 +133,7 @@ async function summaryText() {
 }
 
 async function copyText(text) {
+  if (android) return android.copyText(text);
   try {
     await navigator.clipboard.writeText(text);
     return true;
@@ -132,12 +157,12 @@ async function exportSummary(how) {
     if (how === 'copy') {
       toast((await copyText(text)) ? 'Kopiert. Jetzt in die Claude-App einfügen.' : 'Kopieren ging nicht. Bitte „Als Datei“ nehmen.');
     } else if (how === 'share') {
-      try { await navigator.share({ title: 'Meine Ernährungsdaten', text }); }
+      if (android) android.shareText('Meine Ernährungsdaten', text);
+      else try { await navigator.share({ title: 'Meine Ernährungsdaten', text }); }
       catch (err) { if (!err || err.name !== 'AbortError') throw err; }
     } else {
       const name = backup.fileName('zusammenfassung', localDate(), 'md');
-      download(new Blob([text], { type: 'text/markdown' }), name);
-      toast(`Gespeichert: ${name}`);
+      if ((await download(new Blob([text], { type: 'text/markdown' }), name)) !== false) toast(`Gespeichert: ${name}`);
     }
   } catch (err) {
     console.error(err);
@@ -159,7 +184,7 @@ async function exportCSV(viaShare) {
   const name = backup.fileName(days > 0 ? `${days}-tage` : 'alles', localDate());
   try {
     if (viaShare) { if (!(await share(blob, name))) return; }
-    else download(blob, name);
+    else if ((await download(blob, name)) === false) return;
     toast(`${fmt(entries.length)} Buchungen exportiert.`);
   } catch (err) {
     console.error(err);

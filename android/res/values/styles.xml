@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#f6f5f1</color>
+    <style name="KorbTheme" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">#2f6f4f</item>
+        <item name="android:colorPrimaryDark">#2f6f4f</item>
+        <item name="android:colorAccent">#2f6f4f</item>
+        <item name="android:statusBarColor">#2f6f4f</item>
+        <item name="android:windowBackground">@color/bg</item>
+    </style>
+</resources>

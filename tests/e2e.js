@@ -627,6 +627,52 @@ const askOk = async (pg) => {
   swExtra = '';
   await ctx6.close();
 
+  // 14) In der Android-App (window.KorbAndroid): Speichern/Teilen über die App
+  const ctxA = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await ctxA.addInitScript(() => {
+    window.__calls = [];
+    window.__saveAnswer = true;
+    window.KorbAndroid = {
+      saveFile(name, mime, b64) {
+        window.__calls.push({ fn: 'save', name, mime, text: decodeURIComponent(escape(atob(b64))) });
+        setTimeout(() => window.korbAndroidSaved(window.__saveAnswer), 50);
+      },
+      shareFile(name, mime, b64) { window.__calls.push({ fn: 'shareFile', name, mime, len: b64.length }); return true; },
+      shareText(title, text) { window.__calls.push({ fn: 'shareText', title, len: text.length }); },
+      copyText(text) { window.__calls.push({ fn: 'copy', len: text.length }); return true; },
+      version() { return '1.0'; },
+    };
+  });
+  const pA = await ctxA.newPage();
+  pA.on('pageerror', (e) => errors.push(e.message));
+  await pA.goto('http://localhost:8765/');
+  await pA.click('#data-btn');
+  await pA.click('#dd-dev summary');
+  await pA.click('#dd-demo-add');
+  await pA.waitForTimeout(400);
+  ok(await pA.isVisible('#dd-backup-share') && await pA.isVisible('#dd-sum-share') &&
+    (await pA.textContent('#dd-version')).includes('Android-App 1.0'), 'Android-App: Teilen-Knöpfe und Version sichtbar');
+  // Abbrechen beim Speicherort: kein Backup vermerkt
+  await pA.evaluate(() => { window.__saveAnswer = false; });
+  await pA.click('#dd-backup');
+  await pA.waitForTimeout(300);
+  ok((await pA.textContent('#dd-status')).includes('Noch kein Backup'), 'Android-App: Speichern abgebrochen → kein Backup vermerkt');
+  await pA.evaluate(() => { window.__saveAnswer = true; });
+  await pA.click('#dd-backup');
+  await pA.waitForFunction(() => document.querySelector('#dd-status').textContent.includes('Letztes Backup'));
+  let calls = await pA.evaluate(() => window.__calls);
+  const saved = calls.filter((c) => c.fn === 'save').pop();
+  ok(saved && saved.name.endsWith('.json') && JSON.parse(saved.text).entries.length > 40, 'Android-App: Backup als Datei übergeben (vollständig, mit Umlauten lesbar)');
+  await pA.click('#dd-backup-share');
+  await pA.click('#dd-sum-share');
+  await pA.click('#dd-sum-copy');
+  await pA.click('#dd-csv');
+  await pA.waitForTimeout(400);
+  calls = await pA.evaluate(() => window.__calls);
+  ok(['shareFile', 'shareText', 'copy'].every((f) => calls.some((c) => c.fn === f)) &&
+    calls.some((c) => c.fn === 'save' && c.name.endsWith('.csv')), 'Android-App: Teilen, Kopieren, CSV laufen über die App');
+  await ctxA.close();
+
   ok((await n()) === 6, 'Buchungen gesamt: ' + await n());
   ok(errors.length === 0, 'keine JS-Fehler ' + JSON.stringify(errors));
   await browser.close();
