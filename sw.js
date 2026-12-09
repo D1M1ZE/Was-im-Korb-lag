@@ -1,8 +1,8 @@
 // Service Worker: hält die App offline verfügbar.
 // Nach Änderungen an App-Dateien: node tools/sw-version.mjs --write
 // (erhöht VERSION und trägt den Fingerabdruck HASH ein, sonst laden Handys kein Update).
-const VERSION = 'v26';
-const HASH = '5be746aedc08';
+const VERSION = 'v27';
+const HASH = '7b77ac89081a';
 const CACHE = 'korb-' + VERSION;
 // Große Daten (Nährwertdatenbank, ~1,8 MB) in einem eigenen Speicher, benannt nach
 // ihrem Fingerabdruck: Ein App-Update lädt sie nur neu, wenn sie sich geändert hat.
@@ -74,6 +74,8 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   // Nur eigene Dateien aus dem Cache; Open Food Facts immer live.
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  // Die Android-App (download/korb.apk) immer frisch laden, nicht zwischenspeichern
+  if (url.pathname.endsWith('.apk')) return;
   // Cache zuerst (nur der eigene, nicht der einer wartenden neuen Version);
   // was noch fehlt, beim ersten Abruf merken.
   const isData = DATA_FILES.some((f) => url.pathname.endsWith('/' + f));

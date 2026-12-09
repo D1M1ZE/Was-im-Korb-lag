@@ -651,7 +651,8 @@ const askOk = async (pg) => {
   await pA.click('#dd-demo-add');
   await pA.waitForTimeout(400);
   ok(await pA.isVisible('#dd-backup-share') && await pA.isVisible('#dd-sum-share') &&
-    (await pA.textContent('#dd-version')).includes('Android-App 1.0'), 'Android-App: Teilen-Knöpfe und Version sichtbar');
+    (await pA.textContent('#dd-version')).includes('Android-App 1.0') && !(await pA.isVisible('#dd-apk')),
+  'Android-App: Teilen-Knöpfe und Version sichtbar, kein Download-Hinweis');
   // Abbrechen beim Speicherort: kein Backup vermerkt
   await pA.evaluate(() => { window.__saveAnswer = false; });
   await pA.click('#dd-backup');
@@ -672,6 +673,16 @@ const askOk = async (pg) => {
   ok(['shareFile', 'shareText', 'copy'].every((f) => calls.some((c) => c.fn === f)) &&
     calls.some((c) => c.fn === 'save' && c.name.endsWith('.csv')), 'Android-App: Teilen, Kopieren, CSV laufen über die App');
   await ctxA.close();
+  // Im Android-Browser: Hinweis mit Download-Link zur App
+  const ctxB = await browser.newContext({ viewport: { width: 390, height: 844 }, userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/120 Mobile' });
+  const pB = await ctxB.newPage();
+  pB.on('pageerror', (e) => errors.push(e.message));
+  await pB.goto('http://localhost:8765/');
+  await pB.click('#data-btn');
+  const apkRes = await pB.request.get('http://localhost:8765/' + await pB.getAttribute('#dd-apk a', 'href'));
+  ok(await pB.isVisible('#dd-apk') && apkRes.ok() && (await apkRes.body()).subarray(0, 2).toString() === 'PK',
+    'Android-Browser: Link „Android-App herunterladen“ führt zur APK');
+  await ctxB.close();
 
   ok((await n()) === 6, 'Buchungen gesamt: ' + await n());
   ok(errors.length === 0, 'keine JS-Fehler ' + JSON.stringify(errors));

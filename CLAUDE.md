@@ -116,6 +116,10 @@ Bei jeder Änderung gilt:
   **Signierschlüssel liegt nicht im Repo** (öffentlich); der Nutzer hat ihn bekommen. Neue APK nur mit
   demselben Schlüssel über die alte installierbar – sonst deinstallieren, und dabei gehen die Daten der App
   verloren (vorher Backup!). Die Daten der App sind vom Browser getrennt: Umzug per Backup.
+  **Download:** `download/korb.apk` liegt im Repo (build.sh kopiert sie dorthin) und ist über GitHub Pages
+  unter `https://d1m1ze.github.io/Was-im-Korb-lag/download/korb.apk` erreichbar; im Android-Browser zeigt der
+  Daten-Dialog den Link (`#dd-apk`). Der Service Worker lässt `.apk` aus. GitHub-Releases kann diese
+  Cloud-Umgebung nicht anlegen (403). Neue APK-Version: `versionCode`/`versionName` im Manifest erhöhen.
 - Eigener Rückfrage-Dialog `ask()` (js/ui.js) statt `confirm()`. Toasts wandern in den obersten offenen
   Dialog, sonst wären sie dahinter nicht antippbar.
 

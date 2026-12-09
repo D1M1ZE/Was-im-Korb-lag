@@ -32,4 +32,5 @@ zipalign -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 apksigner sign --ks "$KS" --ks-pass "pass:$PASS" --ks-key-alias korb \
   --out "$OUT/korb.apk" "$OUT/aligned.apk"
 apksigner verify "$OUT/korb.apk"
-echo "Fertig: $(pwd)/$OUT/korb.apk"
+cp "$OUT/korb.apk" ../download/korb.apk
+echo "Fertig: $(pwd)/$OUT/korb.apk (kopiert nach download/korb.apk)"

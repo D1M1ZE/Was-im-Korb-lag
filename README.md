@@ -118,6 +118,9 @@ sudo apt-get install android-sdk-platform-23 aapt apksigner zipalign dalvik-exch
 KORB_KEYSTORE=~/korb-release.jks KORB_KS_PASS=… android/build.sh
 ```
 
+**Herunterladen:** https://d1m1ze.github.io/Was-im-Korb-lag/download/korb.apk (auch als Link im
+Daten-Dialog, wenn die Seite im Android-Browser läuft).
+
 Die Daten der App liegen getrennt vom Browser. Umzug: im Browser Backup speichern, in der App
 einspielen.
 

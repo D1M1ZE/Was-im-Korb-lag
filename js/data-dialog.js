@@ -55,6 +55,7 @@ export async function openDataDialog() {
   $('#dd-backup-share').hidden = !canShare;
   $('#dd-csv-share').hidden = !canShare;
   $('#dd-sum-share').hidden = !android && !navigator.share;
+  $('#dd-apk').hidden = !!android || !/Android/i.test(navigator.userAgent);
   $('#dd-sex').value = (await db.getMeta('sex')) || '';
   $('#dd-version').textContent = `App-Version: ${await appVersion()}${android ? ` · Android-App ${android.version()}` : ''}`;
   $('#dd-update-box').hidden = !nav.updateWorker;
