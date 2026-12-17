@@ -181,6 +181,7 @@ dialog h2:focus { outline: none; }
 
 .list li .kcal.neg { color: var(--danger); }
 .badge.waste { background: transparent; border: 1px solid var(--danger); color: var(--danger); }
+.badge.check { background: var(--warn-bg); color: inherit; }
 .badge.meal { background: transparent; border: 1px solid var(--accent); color: var(--accent); }
 .list.scroll { max-height: 50vh; overflow-y: auto; }
 

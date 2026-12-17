@@ -3,6 +3,7 @@
 import * as db from './db.js';
 import * as refdb from './refdb.js';
 import { openProductForm } from './product-form.js';
+import { productChecks } from './calc.js';
 import { $, fmt, li, headLi, emptyLi, goLoose } from './ui.js';
 
 // Unter „Produkte“ stehen nur eigene Produkte. Wer hier z. B. „Gurke“ sucht, will
@@ -25,7 +26,9 @@ export async function renderProducts() {
     .sort((a, b) => a.name.localeCompare(b.name, 'de'));
   // Wie oft und wann zuletzt gebucht
   const used = new Map();
-  for (const e of await db.allEntries()) {
+  const entries = await db.allEntries();
+  const checks = productChecks(products, entries);
+  for (const e of entries) {
     if (e.type === 'waste') continue;
     const u = used.get(e.productId) || { count: 0, last: '' };
     u.count++;
@@ -37,6 +40,13 @@ export async function renderProducts() {
     ul.appendChild(emptyLi(q ? 'Nicht in deinen Produkten.' : 'Noch keine Produkte. Gescannte Produkte landen hier.'));
     if (q) ul.appendChild(looseOffer(raw));
     return;
+  }
+  if (checks.size && !q) {
+    ul.appendChild(li({
+      name: `${checks.size} ${checks.size === 1 ? 'Produkt' : 'Produkte'} zum Prüfen`,
+      sub: 'Markiert mit „prüfen“. Antippen, Werte mit der Packung vergleichen oder den Vorschlag für die Nährwerte übernehmen, speichern, „Neu berechnen“.',
+      badge: 'prüfen', badgeClass: 'check',
+    }));
   }
   const groups = [
     ['Mit Barcode', (p) => !p.ignored && p.kind === 'barcode'],
@@ -65,10 +75,13 @@ export async function renderProducts() {
       }
       const u = used.get(p.id);
       sub += u ? ` · ${u.count}× gebucht, zuletzt ${new Date(u.last).toLocaleDateString('de-DE')}` : ' · noch nicht gebucht';
+      const check = checks.get(p.id);
+      if (check) { sub = check.join(' · ') + ' — ' + sub; badge = 'prüfen'; }
       ul.appendChild(li({
         name: p.name + (p.brand ? ` · ${p.brand}` : ''),
         sub,
         badge,
+        badgeClass: check ? 'check' : undefined,
         onClick: () => openProductForm(p, 'edit', null, () => renderProducts()),
       }));
     }
