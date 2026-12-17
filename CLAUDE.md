@@ -71,6 +71,11 @@ Bei jeder Änderung gilt:
   product-form.js). Einkauf: Packungsgröße, Anteil, Vorrat vom Produkt; ohne Barcode/weggeworfen: Gramm und
   Anteil bleiben. Kennung, Zeitpunkt, Nummer bleiben. Ersetzt „Vorrat für letzten Einkauf“. Anlass: Nutzer
   hat zum Korrigieren gelöscht und neu gescannt → doppelte Buchung.
+- **Produkte zum Prüfen** (`productChecks` in calc.js, Produkte-Tab): Hinweis oben „N Produkte zum Prüfen“,
+  Markierung „prüfen“ mit Grund: unmögliche Nährwerte, Barcode-Produkt ohne BLS-Verknüpfung (Vitamine fehlen),
+  am selben Tag mehrfach gekauft mit verschiedenen kcal (vermutlich doppelt). Anlass: Backup vom 17.12.2026
+  (Milchbrötchen weiter doppelt und mit 134,5 g KH; 13 Produkte ohne Verknüpfung). Suche trennt Wörter auch an
+  `-` und `/` („Pflaumen-Tomaten“); Synonyme Pflaumen-/Mini-/Snacktomaten, Mayo; Kategorien Sojasauce, vegane Mayo.
 - **Vorrat ist freiwillig.** Der Nutzer will damit nicht arbeiten (kauft nach, wenn leer; der Schnitt über
   Wochen gleicht das aus). Nicht weiter darauf drängen.
 - **Referenz-Vorschlag:** Kategorie zuerst (`OFF_CATEGORIES`, im Dezember 2026 um Brot, Würstchen, Tomaten,

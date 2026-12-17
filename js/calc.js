@@ -86,6 +86,35 @@ export function plausibility(per100, alcoholVol) {
 }
 
 // Absolute Mengen für eine Menge in Gramm.
+// Was an eigenen Produkten zu prüfen ist (Produkte-Tab). Gibt Map id → [Text].
+// - unmögliche Nährwerte (plausibility)
+// - Barcode-Produkt ohne BLS-Verknüpfung: Vitamine und Mineralstoffe fehlen
+// - am selben Tag zweimal gekauft, aber mit verschiedenen Werten: vermutlich
+//   einmal falsch erfasst und neu gescannt (eine Buchung ist doppelt)
+export function productChecks(products, entries) {
+  const out = new Map();
+  const add = (id, text) => { if (!out.has(id)) out.set(id, []); out.get(id).push(text); };
+  for (const p of products) {
+    if (p.ignored || (p.kind !== 'barcode' && p.kind !== 'loose')) continue;
+    if (plausibility(p.per100, p.alcoholVol).length) add(p.id, 'Nährwerte können so nicht stimmen');
+    if (p.kind === 'barcode' && !p.refId) add(p.id, 'ohne Verknüpfung: Vitamine fehlen');
+  }
+  const byDay = new Map();
+  for (const e of entries) {
+    if (e.type !== 'purchase') continue;
+    const k = e.productId + '|' + e.date;
+    if (!byDay.has(k)) byDay.set(k, []);
+    byDay.get(k).push(e);
+  }
+  for (const list of byDay.values()) {
+    const kcals = new Set(list.map((e) => Math.round(e.kcal || 0)));
+    if (kcals.size < 2) continue;
+    const [y, m, d] = list[0].date.split('-');
+    add(list[0].productId, `${d}.${m}. ${list.length}× gekauft mit verschiedenen Werten – doppelt? (Verlauf)`);
+  }
+  return out;
+}
+
 export function amountsFor(grams, edible, per100) {
   const out = {};
   const g = grams * edible;

@@ -94,7 +94,9 @@ const SYNONYMS = {
   minigurke: 'gurke', minigurken: 'gurke', snackgurke: 'gurke', snackgurken: 'gurke', gurken: 'gurke',
   rispentomate: 'tomate', rispentomaten: 'tomate', strauchtomate: 'tomate', strauchtomaten: 'tomate',
   cherrytomate: 'tomate', cherrytomaten: 'tomate', kirschtomate: 'tomate', kirschtomaten: 'tomate',
-  cocktailtomate: 'tomate', cocktailtomaten: 'tomate',
+  cocktailtomate: 'tomate', cocktailtomaten: 'tomate', pflaumentomate: 'tomate', pflaumentomaten: 'tomate',
+  datteltomate: 'tomate', datteltomaten: 'tomate', minitomate: 'tomate', minitomaten: 'tomate',
+  snacktomate: 'tomate', snacktomaten: 'tomate', mayo: 'mayonnaise', majo: 'mayonnaise',
   freilandeier: 'huhnerei', bioeier: 'huhnerei', bodenhaltungseier: 'huhnerei', hühnereier: 'huhnerei', huhnereier: 'huhnerei',
   cappuccino: 'cappuccino instantpulver',
   brezel: 'laugengeback', brezeln: 'laugengeback', laugenbrezel: 'laugengeback', laugenbrezeln: 'laugengeback',
@@ -118,7 +120,7 @@ const SPECIAL = /glutenfrei|laktosefrei|energiereduziert|zuckerfrei|susstoff|sus
 const OFFAL = /\b(herz|leber|magen|niere|nieren|zunge|lunge|milz|hirn|innereien|kutteln|euter)\b/;
 
 function queryWords(q) {
-  return norm(q).split(/[\s,]+/).filter(Boolean).map((w) => SYNONYMS[w] || w);
+  return norm(q).split(/[\s,/-]+/).filter(Boolean).map((w) => SYNONYMS[w] || w);
 }
 
 // Treffer-Bewertung: Wortanfang > Teilwort, "roh" bevorzugt (für Einkäufe),
@@ -222,6 +224,7 @@ const OFF_CATEGORIES = {
   'en:textured-soy-protein': 'H765000', 'en:textured-vegetable-protein': 'H765000',
   'en:bami-goreng': 'X891212', 'en:nasi-goreng': 'X891133',
   'en:instant-cappuccinos': 'N503900', 'en:cappuccino-powders': 'N503900',
+  'en:soy-sauces': 'R143000', 'en:plant-based-mayonnaises': 'Q991000', 'en:egg-free-mayonnaises': 'Q991000',
 };
 
 export async function refForCategories(tags) {

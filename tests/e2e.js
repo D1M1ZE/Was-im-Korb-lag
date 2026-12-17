@@ -286,6 +286,7 @@ const askOk = async (pg) => {
   await p4.waitForSelector('#products li:has-text("Steinofen-Pizza")');
   await p4.screenshot({ path: `${S}/s5-products.png` });
   ok((await p4.textContent('#products')).includes('Mit Barcode') && (await p4.textContent('#products')).includes('1× gebucht'), 'Produkte gruppiert, „1× gebucht“');
+  ok((await p4.textContent('#products')).includes('zum Prüfen'), 'Produkte: Hinweis „zum Prüfen“ (Pizza ohne Verknüpfung)');
   await p4.click('#products li:has-text("Steinofen-Pizza")');
   await p4.waitForSelector('#product-dialog[open]');
   ok(await p4.evaluate(() => !['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)), 'Produkt öffnen: kein Eingabefeld im Fokus (keine Tastatur)');
