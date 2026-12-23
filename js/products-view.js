@@ -5,6 +5,7 @@ import * as refdb from './refdb.js';
 import { openProductForm } from './product-form.js';
 import { productChecks } from './calc.js';
 import { $, fmt, li, headLi, emptyLi, goLoose } from './ui.js';
+import { showHelp } from './help.js';
 
 // Unter „Produkte“ stehen nur eigene Produkte. Wer hier z. B. „Gurke“ sucht, will
 // meist etwas ohne Barcode eintragen: dafür einen Knopf anbieten.
@@ -44,8 +45,8 @@ export async function renderProducts() {
   if (checks.size && !q) {
     ul.appendChild(li({
       name: `${checks.size} ${checks.size === 1 ? 'Produkt' : 'Produkte'} zum Prüfen`,
-      sub: 'Markiert mit „prüfen“. Antippen, Werte mit der Packung vergleichen oder den Vorschlag für die Nährwerte übernehmen, speichern, „Neu berechnen“.',
-      badge: 'prüfen', badgeClass: 'check',
+      sub: 'Markiert mit „prüfen“. Produkt antippen, Werte mit der Packung vergleichen oder den Vorschlag für die Nährwerte übernehmen, speichern, „Neu berechnen“. Hier antippen: was die Gründe bedeuten.',
+      badge: 'prüfen', badgeClass: 'check', onClick: () => showHelp('checks'),
     }));
   }
   const groups = [

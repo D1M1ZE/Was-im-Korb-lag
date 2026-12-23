@@ -135,6 +135,14 @@ export function kcalFor(grams, edible, kcal100) {
 //   grams:   Menge (bei purchase automatisch aus dem Produkt)
 //   per100:  Nährwertprofil (aus profileFor oder Snapshot eines Kaufs)
 //   kcal:    nur bei meal (geschätzte kcal)
+// Gewicht ist jede Packung anders (Frischetheke, Waage): beim Buchen fragen.
+// Auch Produkte mit Waage-/Theken-Barcode (beginnt mit 2) gelten so.
+export function isVariableWeight(p) {
+  const code = String((p && (p.barcode || p.id)) || '');
+  return !!(p && (p.variableWeight || (p.kind === 'barcode' && (/^2\d{12}$/.test(code) || /^2\d{7}$/.test(code)))));
+}
+
+// grams bei Einkauf: nur für Produkte mit wechselndem Gewicht, sonst die Packungsgröße
 export function makeEntry({ type, product, per100, refName, grams, edible, kcal, now = new Date() }) {
   const e = {
     uid: newUid(),
@@ -161,7 +169,7 @@ export function makeEntry({ type, product, per100, refName, grams, edible, kcal,
     e.n = { kcal: e.kcal };
     return e;
   }
-  e.grams = type === 'purchase' ? effectiveGrams(product) : Number(grams) || 0;
+  e.grams = type === 'purchase' ? (Number(grams) > 0 ? Number(grams) : effectiveGrams(product)) : Number(grams) || 0;
   e.snap.per100 = per100;
   e.n = amountsFor(e.grams, e.snap.edible, per100);
   e.kcal = round1(e.n.kcal || 0);
@@ -183,7 +191,8 @@ export function recalcEntry(entry, product, per100, refName = '') {
   if (!['purchase', 'loose', 'waste'].includes(entry.type)) return null;
   const e = { ...entry, snap: { ...entry.snap } };
   if (e.type === 'purchase') {
-    const g = effectiveGrams(product);
+    // wechselndes Gewicht: jede Packung behält ihr eigenes Gewicht
+    const g = isVariableWeight(product) ? 0 : effectiveGrams(product);
     if (g > 0) e.grams = g;
     e.snap.edible = product.edible == null ? 1 : Number(product.edible);
   }

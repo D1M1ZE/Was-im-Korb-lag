@@ -7,6 +7,7 @@ import * as stats from './stats.js';
 import { openWeight } from './weight.js';
 import { REF, KEY_REFS, compare, targetText, STATUS_TEXT, SOURCE } from './recommend.js';
 import { $, fmt, el, li, toast, dShort, dLong, pct } from './ui.js';
+import { helpBtn } from './help.js';
 
 let stDays = 28;          // 0 = gesamt, 'custom' = eigener Zeitraum
 let stNutrient = 'protein';
@@ -40,17 +41,21 @@ function hbar({ label, sub, value, max, text, cls }) {
   return row;
 }
 
-function section(box, title, note) {
+function section(box, title, note, help) {
   const s = el('section', 'st-card');
-  s.appendChild(el('h3', 'st-head', title));
+  const h = el('h3', 'st-head', title);
+  if (help) h.appendChild(helpBtn(help));
+  s.appendChild(h);
   if (note) s.appendChild(el('p', 'small', note));
   box.appendChild(s);
   return s;
 }
 
-function tile(label, value, unit, sub) {
+function tile(label, value, unit, sub, help) {
   const t = el('div', 'tile');
-  t.appendChild(el('div', 'tile-label', label));
+  const l = el('div', 'tile-label', label);
+  if (help) l.appendChild(helpBtn(help));
+  t.appendChild(l);
   const v = el('div', 'tile-value', value);
   if (unit) v.appendChild(el('span', 'tile-unit', ' ' + unit));
   t.appendChild(v);
@@ -129,31 +134,35 @@ export async function renderStats() {
   }
 
   if (stats.inRampUp(from, firstDate)) {
-    box.appendChild(el('p', 'note warn',
+    const rn = el('p', 'note warn',
       `Hinweis: Du erfasst erst seit ${dLong(firstDate)}. In den ersten ${stats.RAMP_UP_DAYS} Tagen sind die Werte zu niedrig, ` +
-      'weil Vorräte fehlen, die du schon vor dem ersten Scan hattest.'));
+      'weil Vorräte fehlen, die du schon vor dem ersten Scan hattest.');
+    rn.appendChild(helpBtn('rampUp'));
+    box.appendChild(rn);
   }
 
   // Kennzahlen
   const tiles = el('div', 'tiles');
   tiles.append(
-    tile('Ø pro Tag', fmt(s.avg), 'kcal', `${fmt(s.total)} kcal gesamt`),
+    tile('Ø pro Tag', fmt(s.avg), 'kcal', `${fmt(s.total)} kcal gesamt`, 'avg'),
     tile('Ø ohne Alkohol', fmt(s.avgWithoutAlcohol), 'kcal',
-      s.alcohol.kcal > 0 ? `Alkohol: ${fmt(s.alcohol.perDay)} kcal/Tag` : 'kein Alkohol'),
+      s.alcohol.kcal > 0 ? `Alkohol: ${fmt(s.alcohol.perDay)} kcal/Tag` : 'kein Alkohol', 'avgNoAlc'),
   );
   box.appendChild(tiles);
   const parts = [
     ['Einkauf', s.byType.purchase], ['ohne Barcode', s.byType.loose], ['auswärts', s.byType.meal],
   ].filter(([, v]) => v > 0).map(([l, v]) => `${l} ${fmt(v)}`);
   if (s.byType.waste > 0) parts.push(`weggeworfen −${fmt(s.byType.waste)}`);
-  box.appendChild(el('p', 'small', `Zusammensetzung (kcal): ${parts.join(' · ')}`));
+  const comp = el('p', 'small', `Zusammensetzung (kcal): ${parts.join(' · ')}`);
+  comp.appendChild(helpBtn('kinds'));
+  box.appendChild(comp);
 
   // Gewicht
   const weights = wRaw.sort((a, b) => a.date.localeCompare(b.date));
   weightSection(box, all, weights, from, to, firstDate);
 
   // kcal pro Woche
-  const wk = section(box, 'kcal pro Woche', 'Durchschnitt pro Tag in der Woche. Unvollständige Wochen am Rand zählen nur die Tage im Zeitraum.');
+  const wk = section(box, 'kcal pro Woche', 'Durchschnitt pro Tag in der Woche. Unvollständige Wochen am Rand zählen nur die Tage im Zeitraum.', 'week');
   const wMax = Math.max(...s.weeks.map((w) => w.avg), 1);
   for (const w of [...s.weeks].reverse()) {
     wk.appendChild(hbar({
@@ -164,12 +173,12 @@ export async function renderStats() {
 
   // kcal pro Tag
   if (s.nDays > 1 && s.nDays <= 92) {
-    const dc = section(box, 'kcal pro Tag', 'Einkaufstage stechen heraus, weil der Einkauf für mehrere Tage reicht. Aussagekräftiger ist die Woche.');
+    const dc = section(box, 'kcal pro Tag', 'Einkaufstage stechen heraus, weil der Einkauf für mehrere Tage reicht. Aussagekräftiger ist die Woche.', 'day');
     dc.appendChild(dayChart(s.perDay, s.avg));
   }
 
   // Top-Produkte
-  const tp = section(box, 'Top-Produkte nach kcal', 'Wo ein Tausch am meisten bringt. Weggeworfenes ist schon abgezogen.');
+  const tp = section(box, 'Top-Produkte nach kcal', 'Wo ein Tausch am meisten bringt. Weggeworfenes ist schon abgezogen.', 'topProducts');
   if (!s.top.length) tp.appendChild(el('p', 'small', 'Keine Produkte im Zeitraum.'));
   const shown = stTopAll ? s.top.slice(0, 50) : s.top.slice(0, 10);
   const tMax = s.top.length ? s.top[0].kcal : 1;
@@ -189,7 +198,7 @@ export async function renderStats() {
   }
 
   // Alkohol
-  const al = section(box, 'Alkohol');
+  const al = section(box, 'Alkohol', null, 'alcohol');
   if (s.alcohol.kcal <= 0 && s.alcohol.grams <= 0) {
     al.appendChild(el('p', 'small', 'Kein Alkohol im Zeitraum. Getränke zählen hier, wenn im Produkt „Alkoholisches Getränk“ angehakt ist.'));
   } else {
@@ -211,7 +220,7 @@ export async function renderStats() {
   recommendSection(box, s, sex);
 
   // Nährwerte pro Woche
-  const nw = section(box, 'Nährwerte pro Woche', 'Durchschnitt pro Tag in der Woche.');
+  const nw = section(box, 'Nährwerte pro Woche', 'Durchschnitt pro Tag in der Woche.', 'nutrWeek');
   const avail = NUTRIENTS.filter((n) => n.key !== 'kcal' && s.nutrients.sum[n.key] != null);
   if (!avail.length) {
     nw.appendChild(el('p', 'small', 'Keine Nährwerte im Zeitraum.'));
@@ -267,7 +276,7 @@ function sexSelect(sex, onChange) {
 }
 
 function recommendSection(box, s, sex) {
-  const sec = section(box, 'Im Vergleich zu Empfehlungen', `Ø pro Tag im Zeitraum. ${SOURCE}.`);
+  const sec = section(box, 'Im Vergleich zu Empfehlungen', `Ø pro Tag im Zeitraum. ${SOURCE}.`, 'recommend');
   sec.appendChild(sexSelect(sex, renderStats));
   let shown = 0;
   for (const key of KEY_REFS) {
@@ -352,7 +361,7 @@ function estimateText(est) {
 }
 
 function weightSection(box, entries, weights, from, to, firstDate) {
-  const sec = section(box, 'Gewicht');
+  const sec = section(box, 'Gewicht', null, 'weight');
   if (!weights.length) {
     sec.appendChild(el('p', 'small', 'Trag ab und zu dein Gewicht ein, zum Beispiel einmal pro Woche morgens. ' +
       'Dann siehst du, ob es wirkt, und nach ein paar Wochen schätzt die App, wie viel du verbrauchst.'));
@@ -368,7 +377,9 @@ function weightSection(box, entries, weights, from, to, firstDate) {
     );
     sec.appendChild(tl);
     if (t.points.length >= 2) sec.appendChild(weightChart(t, from, to));
-    sec.appendChild(el('p', 'estimate', estimateText(stats.energyEstimate(entries, weights, from, to, firstDate))));
+    const est = el('p', 'estimate', estimateText(stats.energyEstimate(entries, weights, from, to, firstDate)));
+    est.appendChild(helpBtn('energy'));
+    sec.appendChild(est);
   }
   const row = el('div', 'row-buttons left');
   const add = el('button', 'secondary small-btn', '+ Gewicht eintragen');

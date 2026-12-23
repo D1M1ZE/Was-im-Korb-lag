@@ -526,10 +526,45 @@ const askOk = async (pg) => {
   await p5.click('[data-view=scan]');
   await p5.fill('#manual-code', '2000000000008');
   await p5.click('#manual-form button');
-  const storeMsg = await askOk(p5);
+  await p5.waitForSelector('#ask-dialog[open]');
+  const storeMsg = await p5.textContent('#ask-text');
+  await p5.click('#ask-cancel');
   await p5.waitForTimeout(200);
   ok(storeMsg.includes('Frischetheke') && await p5.isVisible('#seg-loose') && await p5.isVisible('#view-add'),
-    'Frischetheken-Barcode: Hinweis und Wechsel zu „Ohne Barcode“');
+    'Frischetheken-Barcode: Hinweis, „Ohne Barcode“ wechselt zum Tab');
+  // Als Thekenprodukt speichern: beim nächsten Scan (anderes Gewicht im Code) nur noch Gewicht fragen
+  await p5.click('[data-view=scan]');
+  await p5.fill('#manual-code', '2858364005760');
+  await p5.click('#manual-form button');
+  await askOk(p5);
+  await p5.waitForSelector('#product-dialog[open]');
+  ok(await p5.isChecked('#product-form [name=variableWeight]'), 'Thekenprodukt: „Gewicht jedes Mal anders“ angehakt');
+  await p5.fill('#product-form [name=name]', 'Schweinenackensteak Kräuter');
+  await p5.fill('#product-form [name=grams]', '576');
+  await p5.fill('#product-form [name=n_kcal]', '180');
+  await p5.click('#pf-save');
+  await p5.waitForTimeout(400);
+  await p5.fill('#manual-code', '2858364007122');
+  await p5.click('#manual-form button');
+  await p5.waitForSelector('#amount-dialog[open]');
+  ok((await p5.inputValue('#amount-form [name=value]')) === '576' && (await p5.textContent('#am-info')).includes('576 g'),
+    'Theke, zweite Packung (anderer Code): fragt Gewicht, vorbelegt mit dem letzten Mal');
+  await p5.fill('#amount-form [name=value]', '712');
+  await p5.click('#am-ok');
+  await p5.waitForTimeout(400);
+  const steaks = await p5.evaluate(async () => (await window.__korb.db.allEntries()).filter((e) => e.productId === '2858364005760')
+    .map((e) => [e.grams, e.kcal]).sort((a, b) => a[0] - b[0]));
+  ok(JSON.stringify(steaks) === '[[576,1036.8],[712,1281.6]]', 'Theke: zwei Buchungen mit eigenem Gewicht ' + JSON.stringify(steaks));
+  // Erklärung hinter „?“
+  await p5.click('[data-view=history]');
+  await p5.click('[data-hseg=stats]');
+  await p5.waitForTimeout(400);
+  await p5.click('#stats [data-help=avg]');
+  await p5.waitForSelector('#help-dialog[open]');
+  ok((await p5.textContent('#help-title')) === 'Ø pro Tag' && (await p5.textContent('#help-text')).includes('geteilt durch'),
+    'Erklär-Knopf „?“ öffnet die Erklärung');
+  await p5.click('#help-ok');
+  ok(!(await p5.isVisible('#help-dialog')), 'Erklärung schließt');
   await ctx5.close();
 
   // Eier: Packung nennt Stück statt Gramm und keine Nährwerte

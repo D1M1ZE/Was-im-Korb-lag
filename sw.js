@@ -1,8 +1,8 @@
 // Service Worker: hält die App offline verfügbar.
 // Nach Änderungen an App-Dateien: node tools/sw-version.mjs --write
 // (erhöht VERSION und trägt den Fingerabdruck HASH ein, sonst laden Handys kein Update).
-const VERSION = 'v30';
-const HASH = '20237826e4ea';
+const VERSION = 'v33';
+const HASH = '7202b1a39cab';
 const CACHE = 'korb-' + VERSION;
 // Große Daten (Nährwertdatenbank, ~1,8 MB) in einem eigenen Speicher, benannt nach
 // ihrem Fingerabdruck: Ein App-Update lädt sie nur neu, wenn sie sich geändert hat.
@@ -33,6 +33,7 @@ const FILES = [
   'js/product-form.js',
   'js/meal-dialog.js',
   'js/add-view.js',
+  'js/help.js',
   'js/history-view.js',
   'js/products-view.js',
   'js/stats-view.js',

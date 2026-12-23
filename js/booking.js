@@ -3,7 +3,8 @@
 
 import * as db from './db.js';
 import * as refdb from './refdb.js';
-import { makeEntry, profileFor } from './calc.js';
+import { makeEntry, profileFor, isVariableWeight, amountsFor } from './calc.js';
+import { askAmount } from './amount.js';
 import { fmt, toast, beep, refresh } from './ui.js';
 
 export async function profileOf(product) {
@@ -39,9 +40,27 @@ export async function removeEntry(id) {
   refresh();
 }
 
-export async function bookPurchase(product, now = new Date()) {
+// grams: nur bei wechselndem Gewicht (Theke), sonst gilt die Packungsgröße
+export async function bookPurchase(product, now = new Date(), grams = null) {
   const { per100, refName } = await profileOf(product);
-  return saveEntry(makeEntry({ type: 'purchase', product, per100, refName, now }));
+  return saveEntry(makeEntry({ type: 'purchase', product, per100, refName, grams, now }));
+}
+
+// Einkauf aus dem Scan: bei wechselndem Gewicht (Frischetheke) erst nach dem
+// Gewicht vom Etikett fragen, vorbelegt mit dem letzten Mal
+export async function bookScanned(product, now = new Date()) {
+  if (!isVariableWeight(product)) return bookPurchase(product, now);
+  const { per100 } = await profileOf(product);
+  const last = await lastPurchase(product.id);
+  const edible = product.edible == null ? 1 : Number(product.edible);
+  askAmount({
+    title: product.name,
+    info: 'Gewicht steht auf dem Etikett (jede Packung ist anders).' + (last ? ` Letztes Mal: ${fmt(last.grams)} g.` : ''),
+    value: last ? last.grams : product.grams,
+    preview: (g) => `${fmt(amountsFor(g, edible, per100).kcal || 0)} kcal`,
+    ok: (g) => bookPurchase(product, now, g),
+  });
+  return null;
 }
 
 export async function bookLoose(product, grams, edible) {

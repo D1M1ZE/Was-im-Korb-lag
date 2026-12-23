@@ -101,7 +101,7 @@
 
       <div id="hseg-days" class="hseg active">
         <p class="small">Alles, was du gebucht hast. Antippen zum Ändern, Löschen oder nochmal Buchen.
-          „Nach Produkt“ zeigt, wie oft du was gekauft hast.</p>
+          „Nach Produkt“ zeigt, wie oft du was gekauft hast. <span class="help" data-help="history" role="button" tabindex="0" aria-label="Erklärung">?</span></p>
         <input id="history-search" type="search" placeholder="Buchungen suchen (z. B. Pizza)" aria-label="Buchungen suchen">
         <div id="history-mode" class="chips" role="group" aria-label="Ansicht">
           <button type="button" data-hmode="days" class="active">Nach Tag</button>
@@ -171,20 +171,20 @@
         <label>Marke<input name="brand" autocomplete="off"></label>
       </div>
       <div class="grid2">
-        <label data-kinds="barcode">Packung (g / ml)*<input name="grams" type="number" inputmode="decimal" step="any" min="0"></label>
-        <label data-kinds="barcode">Abtropfgewicht (g)<input name="drainedGrams" type="number" inputmode="decimal" step="any" min="0" placeholder="nur Dosen/Gläser"></label>
+        <label data-kinds="barcode">Packung (g / ml)*<span class="help" data-help="pack" role="button" tabindex="0" aria-label="Erklärung">?</span><input name="grams" type="number" inputmode="decimal" step="any" min="0"></label>
+        <label data-kinds="barcode">Abtropfgewicht (g)<span class="help" data-help="drained" role="button" tabindex="0" aria-label="Erklärung">?</span><input name="drainedGrams" type="number" inputmode="decimal" step="any" min="0" placeholder="nur Dosen/Gläser"></label>
         <label data-kinds="barcode loose">kcal pro 100 g<span id="kcal-req">*</span><input name="n_kcal" type="number" inputmode="decimal" step="any" min="0"></label>
-        <label data-kinds="barcode loose">Essbarer Anteil (%)<input name="ediblePct" type="number" inputmode="decimal" step="any" min="1" max="100"></label>
-        <label data-kinds="barcode loose">Vorrat: reicht etwa (Tage)<input name="spreadDays" type="number" inputmode="numeric" step="1" min="0" max="365" placeholder="nur Großpackungen"></label>
+        <label data-kinds="barcode loose">Essbarer Anteil (%)<span class="help" data-help="edible" role="button" tabindex="0" aria-label="Erklärung">?</span><input name="ediblePct" type="number" inputmode="decimal" step="any" min="1" max="100"></label>
+        <label data-kinds="barcode loose">Vorrat: reicht etwa (Tage)<span class="help" data-help="spread" role="button" tabindex="0" aria-label="Erklärung">?</span><input name="spreadDays" type="number" inputmode="numeric" step="1" min="0" max="365" placeholder="nur Großpackungen"></label>
       </div>
-      <p id="pf-plaus" class="note warn" hidden></p>
+      <p class="note warn" id="pf-plaus-box" hidden><span id="pf-plaus"></span> <span class="help" data-help="plaus" role="button" tabindex="0" aria-label="Erklärung">?</span></p>
       <p class="small" data-kinds="barcode loose">Vorrat ist freiwillig: Er verteilt die kcal über die Tage, statt alle
         am Einkaufstag zu zählen. Der Durchschnitt über mehrere Wochen gleicht das auch ohne aus; leer lassen ist in Ordnung.</p>
 
       <div data-kinds="barcode loose">
         <div class="ref-box">
           <div class="ref-head">
-            <span>Vitamine &amp; Mineralstoffe aus:</span>
+            <span>Vitamine &amp; Mineralstoffe aus: <span class="help" data-help="ref" role="button" tabindex="0" aria-label="Erklärung">?</span></span>
             <strong id="pf-ref-name">–</strong>
           </div>
           <p id="pf-ref-suggest" class="small" hidden>
@@ -210,11 +210,13 @@
         <div class="grid2">
           <label>Alkohol (% vol)<input name="alcoholVol" type="number" inputmode="decimal" step="any" min="0" max="100"></label>
         </div>
+        <label class="check" data-kinds="barcode"><input type="checkbox" name="variableWeight"> Gewicht ist jedes Mal anders
+          (Frischetheke) – beim Scannen nach dem Gewicht fragen <span class="help" data-help="variable" role="button" tabindex="0" aria-label="Erklärung">?</span></label>
         <label class="check"><input type="checkbox" name="isAlcohol"> Alkoholisches Getränk</label>
         <label class="check" id="pf-ignored-row"><input type="checkbox" name="ignored"> Ignorieren (kein Lebensmittel / ~0 kcal)</label>
       </div>
 
-      <p class="small">Nach einer Änderung fragt die App, ob bisherige Buchungen neu berechnet werden. <span id="pf-barcode"></span></p>
+      <p class="small">Nach einer Änderung fragt die App, ob bisherige Buchungen neu berechnet werden. <span class="help" data-help="snapshot" role="button" tabindex="0" aria-label="Erklärung">?</span> <span id="pf-barcode"></span></p>
       <div class="row-buttons left"><button type="button" id="pf-history" class="secondary small-btn" hidden></button></div>
 
       <div class="actions">
@@ -235,7 +237,7 @@
       <div class="grid2">
         <label id="am-value-label"><span id="am-value-text">Gramm</span>
           <input name="value" type="number" inputmode="decimal" step="any" min="0" required></label>
-        <label id="am-edible-label">Essbarer Anteil (%)
+        <label id="am-edible-label">Essbarer Anteil (%)<span class="help" data-help="edible" role="button" tabindex="0" aria-label="Erklärung">?</span>
           <input name="ediblePct" type="number" inputmode="decimal" step="any" min="1" max="100"></label>
       </div>
       <p id="am-preview" class="preview"></p>
@@ -254,8 +256,8 @@
       <label>Wann<input name="when" type="datetime-local" required></label>
       <div class="grid2">
         <label>Gramm<input name="grams" type="number" inputmode="decimal" step="any" min="0" required></label>
-        <label>Essbarer Anteil (%)<input name="ediblePct" type="number" inputmode="decimal" step="any" min="1" max="100"></label>
-        <label id="ed-spread-label">Verteilt auf (Tage)<input name="spreadDays" type="number" inputmode="numeric" step="1" min="0" max="365" placeholder="–"></label>
+        <label>Essbarer Anteil (%)<span class="help" data-help="edible" role="button" tabindex="0" aria-label="Erklärung">?</span><input name="ediblePct" type="number" inputmode="decimal" step="any" min="1" max="100"></label>
+        <label id="ed-spread-label">Verteilt auf (Tage)<span class="help" data-help="spread" role="button" tabindex="0" aria-label="Erklärung">?</span><input name="spreadDays" type="number" inputmode="numeric" step="1" min="0" max="365" placeholder="–"></label>
       </div>
       <p id="ed-preview" class="preview"></p>
       <p class="small">Die Nährwerte pro 100 g bleiben wie beim Buchen. Falsche Werte? „Produkt bearbeiten“,
@@ -292,7 +294,7 @@
       <h2 id="ml-title" tabindex="-1" autofocus></h2>
       <label>Wann<input name="when" type="datetime-local" required></label>
 
-      <h3 class="sub-head">Was gab es? <span class="small">(optional)</span></h3>
+      <h3 class="sub-head">Was gab es? <span class="small">(optional)</span> <span class="help" data-help="meal" role="button" tabindex="0" aria-label="Erklärung">?</span></h3>
       <ul id="ml-components" class="list compact"></ul>
       <div class="row-buttons left">
         <button type="button" id="ml-add" class="secondary small-btn">+ Gericht / Beilage</button>
@@ -319,7 +321,7 @@
   <!-- Nährwert-Übersicht -->
   <dialog id="nutr-dialog">
     <h2 id="nutr-title" tabindex="-1" autofocus></h2>
-    <p id="nutr-info" class="small"></p>
+    <p class="small"><span id="nutr-info"></span> <span class="help" data-help="coverage" role="button" tabindex="0" aria-label="Erklärung">?</span></p>
     <div id="nutr-body"></div>
     <p class="small source">Nährwerte: Max Rubner-Institut, Bundeslebensmittelschlüssel (BLS) 4.0, CC BY 4.0; Packungsangaben; Open Food Facts</p>
     <div class="actions"><button type="button" id="nutr-close">Schließen</button></div>
@@ -330,7 +332,7 @@
     <h2 tabindex="-1" autofocus>Daten &amp; Backup</h2>
     <p id="dd-status" class="note"></p>
 
-    <h3 class="sub-head">Backup</h3>
+    <h3 class="sub-head">Backup <span class="help" data-help="backup" role="button" tabindex="0" aria-label="Erklärung">?</span></h3>
     <p class="small">Deine Daten liegen nur auf diesem Gerät. Das Backup enthält alles (Buchungen, Produkte, Gewicht,
       Favoriten). Datei an einem sicheren Ort ablegen, z.&nbsp;B. in der Cloud oder per Mail an dich.</p>
     <div class="row-buttons left">
@@ -338,7 +340,7 @@
       <button type="button" id="dd-backup-share" class="secondary" hidden>Teilen …</button>
     </div>
 
-    <h3 class="sub-head">Für Claude</h3>
+    <h3 class="sub-head">Für Claude <span class="help" data-help="claude" role="button" tabindex="0" aria-label="Erklärung">?</span></h3>
     <p class="small"><strong>Zusammenfassung:</strong> ein Text mit einer Bitte um Tipps, deinen Kennzahlen,
       Top-Produkten, Gewicht und Nährstoffen im Vergleich zu Richtwerten. In die Claude-App einfügen oder teilen.</p>
     <div class="grid2">
@@ -417,6 +419,13 @@
         <button type="submit" id="wt-ok">Speichern</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- Erklärung hinter einem „?“ -->
+  <dialog id="help-dialog">
+    <h2 id="help-title" tabindex="-1" autofocus></h2>
+    <p id="help-text" class="ask-text"></p>
+    <div class="actions"><button type="button" id="help-ok">Verstanden</button></div>
   </dialog>
 
   <!-- Rückfrage (statt confirm) -->

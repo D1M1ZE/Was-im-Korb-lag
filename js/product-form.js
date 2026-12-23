@@ -2,7 +2,7 @@
 
 import * as db from './db.js';
 import * as refdb from './refdb.js';
-import { parseMultipack, plausibility, profileFor, recalcEntry } from './calc.js';
+import { parseMultipack, plausibility, profileFor, recalcEntry, isVariableWeight } from './calc.js';
 import { NUTRIENTS, LABEL_KEYS, fmtAmount } from './nutrients.js';
 import { bookPurchase } from './booking.js';
 import { pickRef } from './ref-picker.js';
@@ -238,6 +238,10 @@ export async function openProductForm(product, mode, note, onSaved, opts = {}) {
     if (form.elements['n_' + n.key]) setVal('n_' + n.key, formProduct.per100[n.key]);
   }
   form.elements.isAlcohol.checked = !!formProduct.isAlcohol;
+  // Theken-Barcode (beginnt mit 2): immer wechselndes Gewicht
+  const storeCode = isVariableWeight({ kind: formProduct.kind, id: formProduct.id, barcode: formProduct.barcode });
+  form.elements.variableWeight.checked = isVariableWeight(formProduct);
+  form.elements.variableWeight.disabled = storeCode;
   form.elements.ignored.checked = !!formProduct.ignored;
   form.elements.name.required = true;
   form.elements.grams.required = kind === 'barcode';
@@ -303,7 +307,7 @@ function plausWarnings() {
 function updatePlaus() {
   const box = $('#pf-plaus');
   const w = plausWarnings();
-  box.hidden = !w.length;
+  $('#pf-plaus-box').hidden = !w.length;
   box.textContent = w.length ? 'Bitte prüfen: ' + w.join(' ') : '';
   if (w.length) $('#pf-label-fields').closest('details').open = true;
 }
@@ -336,6 +340,8 @@ function readForm() {
     p.grams = numVal('grams');
     p.drainedGrams = numVal('drainedGrams');
     p.ignored = formMode === 'new' ? false : form.elements.ignored.checked;
+    if (form.elements.variableWeight.checked) p.variableWeight = true;
+    else delete p.variableWeight;
     if (!$('#pf-multipack').hidden) p.multipackChoice = form.elements.mp.value;
     if (!$('#pf-eggs').hidden && numVal('eggCount') > 0) {
       p.eggCount = numVal('eggCount');

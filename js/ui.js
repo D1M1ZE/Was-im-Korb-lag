@@ -183,7 +183,8 @@ export function ask(text, { ok = 'OK', cancel = 'Abbrechen', danger = false, tit
   const cancelBtn = $('#ask-cancel');
   okBtn.textContent = ok;
   okBtn.className = danger ? 'danger-fill' : '';
-  cancelBtn.textContent = cancel;
+  cancelBtn.textContent = cancel || '';
+  cancelBtn.hidden = !cancel;
   return new Promise((resolve) => {
     const done = (v) => {
       okBtn.onclick = null;
@@ -194,7 +195,7 @@ export function ask(text, { ok = 'OK', cancel = 'Abbrechen', danger = false, tit
     };
     okBtn.onclick = () => done(true);
     cancelBtn.onclick = () => done(false);
-    dlg.oncancel = (e) => { e.preventDefault(); done(false); };
+    dlg.oncancel = (e) => { e.preventDefault(); done(null); }; // Zurück-Taste: weder ja noch nein
     dlg.showModal();
   });
 }
