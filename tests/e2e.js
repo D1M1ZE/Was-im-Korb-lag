@@ -306,6 +306,43 @@ const askOk = async (pg) => {
   await p4.click('[data-view=history]');
   await p4.waitForTimeout(300);
   ok(await p4.isVisible('#history') && (await p4.locator('#history .day-head').count()) === 2, 'Verlauf → Buchungen sofort sichtbar, 2 Tage (heute + gestern)');
+  // Suche, „Nach Produkt“, Nochmal buchen, Filter
+  {
+    const before = await n4();
+    await p4.fill('#history-search', 'steinofen');
+    await p4.waitForTimeout(400);
+    ok((await p4.locator('#history li').count()) === 1 && (await p4.textContent('#history-filter-text')).includes('1 Buchung'),
+      'Verlauf-Suche „steinofen“: 1 Buchung, ' + await p4.textContent('#history-filter-text'));
+    await p4.click('#history-filter-clear');
+    await p4.click('[data-hmode=products]');
+    await p4.waitForTimeout(300);
+    const pzRow = p4.locator('#history li:has-text("Steinofen-Pizza")');
+    ok((await pzRow.textContent()).includes('1× gekauft') && (await p4.locator('#history li:has-text("Kantine Mittag")').count()) === 1,
+      'Nach Produkt: Pizza „1× gekauft“, Kantine dabei');
+    await pzRow.click();
+    await p4.waitForTimeout(300);
+    ok(!(await p4.isHidden('#history-filter')) && await p4.isVisible('#history-filter-edit') && (await p4.locator('#history li').count()) === 1,
+      'Produkt antippen → nur seine Buchungen, „Produkt bearbeiten“ sichtbar');
+    await p4.click('#history li:has-text("Steinofen-Pizza")');
+    await p4.waitForSelector('#entry-dialog[open]');
+    await p4.click('#ed-again');
+    await p4.waitForTimeout(400);
+    const pizzas = await p4.evaluate(async () => (await window.__korb.db.allEntries()).filter((e) => e.snap.name.includes('Pizza')));
+    ok((await n4()) === before + 1 && pizzas.length === 2 && pizzas[0].uid !== pizzas[1].uid && pizzas[0].ts !== pizzas[1].ts &&
+      (await p4.locator('#history li').count()) === 2, 'Nochmal buchen: zweite Pizza mit eigener Kennung');
+    await p4.click('#toast-action');
+    await p4.waitForTimeout(400);
+    ok((await n4()) === before, 'Nochmal buchen → Rückgängig');
+    await p4.click('#history-filter-edit');
+    await p4.waitForSelector('#product-dialog[open]');
+    ok((await p4.textContent('#pf-history')).includes('1 Buchung anzeigen'), 'Produkt bearbeiten aus dem Verlauf, Knopf „1 Buchung anzeigen“');
+    await p4.click('#pf-history');
+    await p4.waitForTimeout(300);
+    ok(!(await p4.isVisible('#product-dialog')) && (await p4.textContent('#history-filter-text')).includes('Steinofen-Pizza'),
+      '„Buchungen anzeigen“ springt in den gefilterten Verlauf');
+    await p4.click('#history-filter-clear');
+    await p4.waitForTimeout(300);
+  }
   // Pizza bearbeiten: halbe Menge, auf gestern verschieben
   await p4.click('#history li:has-text("Steinofen-Pizza")');
   await p4.waitForSelector('#entry-dialog[open]');

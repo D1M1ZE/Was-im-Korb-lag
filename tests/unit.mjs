@@ -260,6 +260,10 @@ ok(!C.plausibility({ kcal: 40, fat: 0, carbs: 2.9, protein: 0.63, fiber: 0.17 },
     (await refdb.refForCategories(['en:sauces', 'en:plant-based-mayonnaises'])).id === 'bls:Q991000' &&
     (await first('vegane Chipotle-Mayo')).startsWith('bls:') && !(await first('vegane Chipotle-Mayo')).includes('Schnitzel'),
   'Vorschläge: Pflaumen-Tomaten → Tomate, Sojasauce, vegane Mayo');
+  ok(await first('Schweinenackensteaks in Knoblauch Kräutermarinade') === 'bls:U532100' &&
+    (await refdb.categoryMatch(['en:breads'])).generic && !(await refdb.categoryMatch(['en:pizzas'])).generic &&
+    await first('Kernige Dinkel Krüstchen') === 'bls:B710500' && await first('Knusper Griller Geflügelbratwurst') === 'bls:W223100',
+  'Vorschläge: Füllwörter zählen nicht (Schwein Kammsteak statt Knoblauch), Brot/Wurst genauer über den Namen');
 }
 
 // Produkt korrigiert → Buchung neu berechnen

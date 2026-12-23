@@ -76,6 +76,14 @@ Bei jeder Änderung gilt:
   am selben Tag mehrfach gekauft mit verschiedenen kcal (vermutlich doppelt). Anlass: Backup vom 17.12.2026
   (Milchbrötchen weiter doppelt und mit 134,5 g KH; 13 Produkte ohne Verknüpfung). Suche trennt Wörter auch an
   `-` und `/` („Pflaumen-Tomaten“); Synonyme Pflaumen-/Mini-/Snacktomaten, Mayo; Kategorien Sojasauce, vegane Mayo.
+- **Verlauf mit mehr Kontrolle** (Wunsch vom 22.12.2026): Suche über alle Buchungen (`#history-search`),
+  Ansicht „Nach Tag“ / „Nach Produkt“ (`groupByProduct`: N× gekauft, weggeworfen, kcal, zuletzt), Produkt antippen →
+  nur dessen Buchungen mit Kasten „Produkt bearbeiten“ / „Alle Buchungen zeigen“. Zustand in `hfilter` (ui.js),
+  Sprung von außen mit `goHistory(productId)` (Produktformular: „N Buchungen anzeigen“). Buchung-Dialog:
+  „Produkt bearbeiten“, „Nochmal buchen“ (Kopie mit neuer uid, +1 s, mit Rückgängig), „Alle Buchungen davon“.
+- **Vorschläge genauer:** Füllwörter (in, mit, und …) zählen in der Suche nicht; allgemeine Kategorien
+  (`GENERIC_CATEGORIES`: Brot, Wurst, Käse) nehmen den Namenstreffer, wenn er in derselben BLS-Hauptgruppe liegt
+  (`categoryMatch` in refdb.js, `categoryRef` in product-form.js). Pizza bewusst nicht. Schweinenacken → Kammsteak.
 - **Vorrat ist freiwillig.** Der Nutzer will damit nicht arbeiten (kauft nach, wenn leer; der Schnitt über
   Wochen gleicht das aus). Nicht weiter darauf drängen.
 - **Referenz-Vorschlag:** Kategorie zuerst (`OFF_CATEGORIES`, im Dezember 2026 um Brot, Würstchen, Tomaten,
