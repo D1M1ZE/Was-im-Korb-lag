@@ -264,6 +264,16 @@ ok(!C.plausibility({ kcal: 40, fat: 0, carbs: 2.9, protein: 0.63, fiber: 0.17 },
     (await refdb.categoryMatch(['en:breads'])).generic && !(await refdb.categoryMatch(['en:pizzas'])).generic &&
     await first('Kernige Dinkel Krüstchen') === 'bls:B710500' && await first('Knusper Griller Geflügelbratwurst') === 'bls:W223100',
   'Vorschläge: Füllwörter zählen nicht (Schwein Kammsteak statt Knoblauch), Brot/Wurst genauer über den Namen');
+{
+  const steak = { id: '2858364005760', barcode: '2858364005760', kind: 'barcode', name: 'Steak', grams: 576, edible: 1, per100: { kcal: 180 } };
+  const e1 = C.makeEntry({ type: 'purchase', product: steak, per100: steak.per100, grams: 712 });
+  const e0 = C.makeEntry({ type: 'purchase', product: { ...steak, id: '4000000000001', barcode: '4000000000001' }, per100: steak.per100 });
+  const re = C.recalcEntry(e1, { ...steak, per100: { kcal: 200 } }, { kcal: 200 });
+  ok(C.isVariableWeight(steak) && !C.isVariableWeight(e0) && C.isVariableWeight({ kind: 'barcode', id: 'x', variableWeight: true }) &&
+    !C.isVariableWeight({ kind: 'loose', id: '2000000000008' }) &&
+    e1.grams === 712 && e1.kcal === 1281.6 && e0.grams === 576 && re.grams === 712 && re.kcal === 1424,
+  'Theke: eigenes Gewicht je Buchung, Neu berechnen behält es');
+}
 }
 
 // Produkt korrigiert → Buchung neu berechnen

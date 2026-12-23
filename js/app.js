@@ -13,6 +13,7 @@ import { renderHistory, renderRecent } from './history-view.js';
 import { renderProducts } from './products-view.js';
 import { renderStats } from './stats-view.js';
 import { checkBackupReminder } from './data-dialog.js';
+import './help.js';
 
 // ================================================================ Navigation
 

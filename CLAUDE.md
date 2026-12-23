@@ -55,8 +55,16 @@ Bei jeder Änderung gilt:
   (springt mit Suchwort zu Eintragen → Ohne Barcode, `goLoose(q)` in ui.js); ebenso ein Link im Scan-Tab.
   Ladennamen, die der BLS anders nennt (Salatgurke, Rispentomate, Kaiserbrötchen …), stehen in `SYNONYMS`
   (js/refdb.js) – bei Rückmeldungen „nicht gefunden“ dort ergänzen.
-- **Frischetheke/Waage:** Barcodes mit Präfix 2 (EAN-13/EAN-8, `isInStoreCode` in scan.js) → Rückfrage,
-  dann Tab „Ohne Barcode“ (oder trotzdem als Produkt). Bekannte Produkte werden normal gebucht.
+- **Frischetheke/Waage** (Wunsch vom 23.12.2026): Barcodes mit Präfix 2 (EAN-13/EAN-8, `isInStoreCode` in scan.js)
+  enthalten Preis/Gewicht. Sorte = erste 7 Ziffern (`storeKey`); `findStoreProduct` findet ein gespeichertes
+  Produkt mit derselben Sorte. Unbekannt → Rückfrage „Als Thekenprodukt speichern“ (Produkt mit `variableWeight`,
+  id = erster Code) oder „Ohne Barcode“. Produkte mit wechselndem Gewicht (`isVariableWeight` in calc.js: Flag
+  oder Theken-Code) fragen beim Scan nach dem Gewicht (`bookScanned` in booking.js, vorbelegt mit dem letzten
+  Mal); `makeEntry` nimmt dann `grams`, `recalcEntry` behält das Gewicht der Buchung. Häkchen im Produktformular.
+- **Erklär-Knöpfe „?“** (`js/help.js`, Texte in `HELP`): Element mit `data-help="<Schlüssel>"` (statisch in
+  index.html als `<span class="help" role="button">`, kein `<button>` wegen `<label>`; dynamisch `helpBtn(key)`),
+  ein Klick-Handler (Capture) öffnet `#help-dialog`. Bei neuen Kennzahlen/Feldern Erklärung ergänzen.
+  `ask()` kann `cancel: null` (nur ein Knopf); Zurück-Taste liefert dort `null` (nicht `false`).
 - **Eier** (Packung nennt Stück, keine Nährwerte, Eier sind von der Nährwert-Pflicht ausgenommen):
   Eier-Hilfe im Produktformular (`looksLikeEggs`: OFF-Kategorie eggs, Referenz Hühnerei roh oder Name
   „Eier“). Anzahl (aus „10 Stück“) × Größe S/M/L/XL (50/58/68/76 g mit Schale) → Packung in g, Referenz

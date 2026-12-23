@@ -96,7 +96,7 @@ label.check { display: flex; align-items: center; gap: 8px; color: var(--text); 
 label.check input { width: auto; margin: 0; }
 .row { display: flex; gap: 8px; margin-top: 12px; }
 .row input { flex: 1; }
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; align-items: end; }
 .small { font-size: 13px; color: var(--muted); }
 details { margin: 8px 0; }
 summary { cursor: pointer; padding: 6px 0; color: var(--accent); }
@@ -255,6 +255,10 @@ input[type=date] { min-height: 44px; }
 
 /* Rückfrage */
 .ask-text { white-space: pre-line; margin: 4px 0 8px; }
+.help { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin: 0 4px;
+  border: 1px solid var(--accent); border-radius: 50%; color: var(--accent); font-size: 12px; font-weight: 700;
+  line-height: 1; cursor: pointer; vertical-align: middle; user-select: none; flex: none; }
+.help:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ask-text:focus { outline: none; }
 button.danger-fill { background: var(--danger); color: #fff; }
 #pending-box { display: flex; align-items: center; gap: 8px; margin-top: 8px; }

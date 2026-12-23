@@ -4,7 +4,7 @@ import * as db from './db.js';
 import * as scanner from './scanner.js';
 import { lookup } from './off.js';
 import { localDate } from './calc.js';
-import { bookPurchase } from './booking.js';
+import { bookScanned } from './booking.js';
 import { openProductForm } from './product-form.js';
 import { $, fmt, nav, toast, hideToast, beep, anyDialogOpen, ask, refresh, goLoose } from './ui.js';
 
@@ -90,25 +90,34 @@ function onScan(code) {
 export async function handleCode(code) {
   busy = true;
   try {
-    const product = await db.getProduct(code);
+    // Frischetheke / Waage: Code ändert sich mit Preis/Gewicht, die Sorte steckt vorne
+    const product = (await db.getProduct(code)) || (isInStoreCode(code) ? await findStoreProduct(code) : null);
     if (product) {
       if (product.ignored) {
         beep(false);
         toast(`Ignoriert: ${product.name}`, 'Bearbeiten', () => openProductForm(product, 'edit'));
         return;
       }
-      await bookPurchase(product);
+      await bookScanned(product);
       return;
     }
 
-    // Frischetheke / Waage: jede Packung hat einen eigenen Code
     if (isInStoreCode(code)) {
       beep(true);
-      const choice = await ask('Dieser Barcode kommt von der Waage oder Frischetheke im Laden (beginnt mit 2). ' +
-        'Darin stecken meist Preis oder Gewicht, deshalb hat jede Packung einen anderen Code. ' +
-        'Am besten als Lebensmittel ohne Barcode eintragen (Name suchen, Gewicht vom Etikett).',
-      { ok: 'Ohne Barcode eintragen', cancel: 'Trotzdem als Produkt' });
-      if (choice) { goLoose(); return; }
+      const choice = await ask('Dieser Barcode kommt von der Frischetheke oder Waage im Laden (beginnt mit 2). ' +
+        'Darin stecken Preis oder Gewicht, deshalb ist er bei jeder Packung etwas anders.\n\n' +
+        '„Als Thekenprodukt speichern“: Name und Nährwerte einmal eintragen. Beim nächsten Scan erkennt die App ' +
+        'die Sorte wieder (an den ersten Ziffern) und fragt nur noch nach dem Gewicht vom Etikett.\n\n' +
+        '„Ohne Barcode“: im Lebensmittel-Verzeichnis suchen (z. B. „Schweinenacken“).',
+      { ok: 'Als Thekenprodukt speichern', cancel: 'Ohne Barcode', title: 'Frischetheke' });
+      if (choice === false) goLoose();
+      if (choice) {
+        openProductForm({ id: code, barcode: code, kind: 'barcode', source: 'manual', edible: 1, ignored: false,
+          per100: {}, variableWeight: true },
+        'new', { text: 'Thekenprodukt: Name (mit Sorte, z. B. „Schweinenackensteak Kräuter“), Gewicht dieser Packung ' +
+          'und kcal pro 100 g vom Etikett. Vitamine & Co. ergänzt die App über „Referenz wählen“ (z. B. „Schwein Kammsteak“).', warn: false });
+      }
+      return;
     }
 
     // Unbekannt: bei Open Food Facts nachsehen
@@ -124,6 +133,18 @@ export async function handleCode(code) {
   } finally {
     busy = false;
   }
+}
+
+// Sorte eines Theken-Codes: bei EAN-13 die ersten 7 Ziffern (2 + Sortennummer),
+// danach kommen Preis oder Gewicht. EAN-8: der ganze Code.
+export function storeKey(code) {
+  return code.length === 13 ? code.slice(0, 7) : code;
+}
+
+async function findStoreProduct(code) {
+  const key = storeKey(code);
+  return (await db.allProducts()).find((p) => p.kind === 'barcode' && isInStoreCode(String(p.barcode || p.id))
+    && storeKey(String(p.barcode || p.id)) === key) || null;
 }
 
 // Ladeninterne Codes (GS1-Präfix 20–29): EAN-13 und EAN-8, die mit 2 beginnen.
@@ -215,7 +236,7 @@ async function processPending() {
   const known = await db.getProduct(item.code);
   if (known) {
     await dropPending(item);
-    if (!known.ignored) await bookPurchase(known, new Date(item.ts));
+    if (!known.ignored) await bookScanned(known, new Date(item.ts));
     return processPending();
   }
   toast('Suche bei Open Food Facts …', null, null, 15000);
