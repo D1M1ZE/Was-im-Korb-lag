@@ -1,10 +1,11 @@
 // Tab „Verlauf“, Bereich „Buchungen“; Buchung bearbeiten; „Zuletzt gebucht“.
 
 import * as db from './db.js';
-import { sign, localDate, amountsFor, round1, withEstimates } from './calc.js';
+import { sign, localDate, amountsFor, round1, withEstimates, newUid } from './calc.js';
 import { openMealForEntry } from './meal-dialog.js';
-import { removeEntry } from './booking.js';
-import { $, fmt, el, li, emptyLi, toast, refresh, toLocalInput, whenFrom, ask, complain } from './ui.js';
+import { removeEntry, saveEntry } from './booking.js';
+import { openProductForm } from './product-form.js';
+import { $, fmt, el, li, emptyLi, toast, refresh, toLocalInput, whenFrom, ask, complain, hfilter } from './ui.js';
 
 function entrySub(e, withDate) {
   const d = new Date(e.ts);
@@ -62,7 +63,7 @@ function rescaleEntry(e, grams, edible) {
 }
 
 async function openEntryEdit(e) {
-  edEntry = (await db.allEntries()).find((x) => x.id === e.id) || e;
+  edEntry = (await db.getEntry(e.id)) || e;
   const labels = { purchase: 'Einkauf', loose: 'Ohne Barcode', waste: 'Weggeworfen' };
   $('#ed-title').textContent = edEntry.snap.name;
   $('#ed-info').textContent = [labels[edEntry.type], edEntry.snap.brand, edEntry.demo ? 'Beispieldaten' : null].filter(Boolean).join(' · ');
@@ -122,6 +123,45 @@ $('#ed-delete').addEventListener('click', async () => {
 });
 edDlg.addEventListener('cancel', () => { edEntry = null; });
 
+// Produkt der Buchung bearbeiten (danach bietet das Formular „Neu berechnen“ an)
+export async function editProductOf(productId) {
+  const p = await db.getProduct(productId);
+  if (!p) { toast('Das Produkt gibt es nicht mehr (gelöscht). Die Buchung bleibt.'); return false; }
+  await openProductForm(p, 'edit', null, () => refresh());
+  return true;
+}
+$('#ed-product').addEventListener('click', async () => {
+  if (!edEntry) return;
+  const id = edEntry.productId;
+  edDlg.close();
+  edEntry = null;
+  await editProductOf(id);
+});
+
+// Noch ein Stück davon (z. B. zweite Packung vergessen zu scannen): gleiche Werte,
+// eigene Kennung, eine Sekunde später (sonst gälte sie beim Einspielen als dieselbe)
+$('#ed-again').addEventListener('click', async () => {
+  const stored = edEntry && (await db.getEntry(edEntry.id));
+  if (!stored) return;
+  const when = new Date(Date.parse(stored.ts) + 1000);
+  const copy = { ...stored, uid: newUid(), ts: when.toISOString(), date: localDate(when) };
+  delete copy.id;
+  delete copy.demo;
+  edDlg.close();
+  edEntry = null;
+  await saveEntry(copy);
+});
+
+$('#ed-all').addEventListener('click', () => {
+  if (!edEntry) return;
+  hfilter.productId = edEntry.productId;
+  hfilter.q = '';
+  hfilter.mode = 'days';
+  edDlg.close();
+  edEntry = null;
+  renderHistory();
+});
+
 // ================================================================ Listen
 
 // „Zuletzt gebucht“ im Tab Scannen. entries: sortiert, mit Schätzungen
@@ -142,21 +182,112 @@ const HISTORY_STEP = 30;
 let historyDays = HISTORY_STEP;
 let historySeq = 0;
 
+const fold = (s) => String(s || '').toLowerCase().replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ß/g, 'ss');
+
+// Buchungen je Produkt: wie oft, wie viel, wann zuletzt. entries: neueste zuerst
+export function groupByProduct(entries) {
+  const map = new Map();
+  for (const e of entries) {
+    if (!map.has(e.productId)) {
+      map.set(e.productId, { productId: e.productId, name: e.snap.name, brand: e.snap.brand || '', type: e.type, count: 0, wasted: 0, kcal: 0, last: e.ts });
+    }
+    const g = map.get(e.productId);
+    if (e.type === 'waste') g.wasted++;
+    else g.count++;
+    g.kcal += sign(e) * (e.kcal || 0);
+  }
+  return [...map.values()].sort((a, b) => b.count - a.count || b.kcal - a.kcal);
+}
+
+function setMode(mode) {
+  hfilter.mode = mode;
+  document.querySelectorAll('[data-hmode]').forEach((b) => b.classList.toggle('active', b.dataset.hmode === mode));
+}
+document.querySelectorAll('[data-hmode]').forEach((b) => b.addEventListener('click', () => {
+  setMode(b.dataset.hmode);
+  hfilter.productId = null;
+  renderHistory();
+}));
+let searchTimer = null;
+$('#history-search').addEventListener('input', (ev) => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => { hfilter.q = ev.target.value.trim(); hfilter.productId = null; renderHistory(); }, 200);
+});
+$('#history-filter-clear').addEventListener('click', () => {
+  hfilter.productId = null;
+  hfilter.q = '';
+  $('#history-search').value = '';
+  renderHistory();
+});
+$('#history-filter-edit').addEventListener('click', () => { if (hfilter.productId) editProductOf(hfilter.productId); });
+
+function renderByProduct(box, entries) {
+  const ul = document.createElement('ul');
+  ul.className = 'list';
+  for (const g of groupByProduct(entries)) {
+    const how = g.type === 'meal' ? 'auswärts' : g.type === 'loose' ? 'eingetragen' : 'gekauft';
+    const sub = [
+      g.count ? `${g.count}× ${how}` : null,
+      g.wasted ? `${g.wasted}× weggeworfen` : null,
+      `zuletzt ${new Date(g.last).toLocaleDateString('de-DE')}`,
+    ].filter(Boolean).join(' · ');
+    ul.appendChild(li({
+      name: g.name + (g.brand ? ` · ${g.brand}` : ''),
+      sub,
+      right: `${fmt(g.kcal)} kcal`,
+      onClick: () => { hfilter.productId = g.productId; setMode('days'); renderHistory(); },
+    }));
+  }
+  box.appendChild(ul);
+}
+
 export async function renderHistory() {
   const box = $('#history');
   const seq = ++historySeq;
   const all = withEstimates(await db.allEntries()).sort((a, b) => b.ts.localeCompare(a.ts));
+  const product = hfilter.productId ? await db.getProduct(hfilter.productId) : null;
   if (seq !== historySeq) return;
   box.replaceChildren();
+  setMode(hfilter.mode);
+  if ($('#history-search').value.trim() !== hfilter.q) $('#history-search').value = hfilter.q;
   if (!all.length) {
+    $('#history-filter').hidden = true;
     box.innerHTML = '<p class="empty">Noch keine Buchungen.</p>';
     return;
   }
-  const d0 = new Date();
-  d0.setDate(d0.getDate() - (historyDays - 1));
-  const since = localDate(d0);
-  const entries = all.filter((e) => e.date >= since);
-  const older = all.length - entries.length;
+  // Gefiltert (Produkt oder Suche): alle Zeiträume; sonst die letzten Tage
+  let list = all;
+  const q = fold(hfilter.q);
+  if (hfilter.productId) list = all.filter((e) => e.productId === hfilter.productId);
+  else if (q) list = all.filter((e) => fold(`${e.snap.name} ${e.snap.brand || ''}`).includes(q));
+  const filtered = !!(hfilter.productId || q);
+  const fbox = $('#history-filter');
+  fbox.hidden = !filtered;
+  if (filtered) {
+    const kcal = list.reduce((s, e) => s + sign(e) * (e.kcal || 0), 0);
+    const bought = list.filter((e) => e.type !== 'waste').length;
+    const name = hfilter.productId ? (list[0] ? list[0].snap.name : (product ? product.name : 'Produkt')) : `„${hfilter.q}“`;
+    $('#history-filter-text').textContent = `${name}: ${fmt(bought)} ${bought === 1 ? 'Buchung' : 'Buchungen'}`
+      + `${list.length > bought ? ` (+ ${list.length - bought}× weggeworfen)` : ''}, zusammen ${fmt(kcal)} kcal`;
+    $('#history-filter-edit').hidden = !product;
+  }
+  if (!list.length) {
+    box.appendChild(el('p', 'empty', 'Keine Buchungen gefunden.'));
+    return;
+  }
+  if (hfilter.mode === 'products' && !hfilter.productId) {
+    renderByProduct(box, list);
+    return;
+  }
+  let entries = list;
+  let older = 0;
+  if (!filtered) {
+    const d0 = new Date();
+    d0.setDate(d0.getDate() - (historyDays - 1));
+    const since = localDate(d0);
+    entries = list.filter((e) => e.date >= since);
+    older = list.length - entries.length;
+  }
   if (!entries.length) box.appendChild(el('p', 'empty', `Keine Buchungen in den letzten ${historyDays} Tagen.`));
   const byDate = new Map();
   for (const e of entries) {

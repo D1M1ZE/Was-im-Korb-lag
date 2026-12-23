@@ -7,7 +7,7 @@ import { NUTRIENTS, LABEL_KEYS, fmtAmount } from './nutrients.js';
 import { bookPurchase } from './booking.js';
 import { pickRef } from './ref-picker.js';
 import { scanCooldown, rememberLater } from './scan.js';
-import { $, fmt, toast, refresh, ask } from './ui.js';
+import { $, fmt, toast, refresh, ask, goHistory } from './ui.js';
 
 const dlg = $('#product-dialog');
 const form = $('#product-form');
@@ -141,13 +141,23 @@ form.elements.eggSize.addEventListener('change', applyEggs);
 
 // Vorschlag für die Referenz: bei Produkten aus Open Food Facts über deren
 // Kategorien, bei selbst eingetippten Produkten über den Namen (bester Treffer).
+// Referenz über die OFF-Kategorie. Bei allgemeinen Kategorien (Brot, Wurst, Käse)
+// genauer über den Namen, aber nur in derselben BLS-Hauptgruppe.
+async function categoryRef(name, categories) {
+  const m = await refdb.categoryMatch(categories);
+  if (!m) return null;
+  if (m.generic && name) {
+    const hit = (await refdb.search(name, { mode: 'all', limit: 1 }))[0];
+    if (hit && hit.id[4] === m.ref.id[4]) return hit;
+  }
+  return m.ref;
+}
+
 async function suggestRef(name, categories) {
   // Kategorie zuerst; kennt die App sie nicht, Vorschlag über den Namen
   // (nur als Knopf, nicht automatisch: „Ritter Sport Vollmilch“ ist keine Milch)
-  if (categories && categories.length) {
-    const byCat = await refdb.refForCategories(categories);
-    if (byCat) return byCat;
-  }
+  const byCat = await categoryRef(name, categories);
+  if (byCat) return byCat;
   if (!name || name.trim().length < 3) return null;
   const hits = await refdb.search(name, { mode: 'all', limit: 1 });
   return hits[0] || null;
@@ -204,6 +214,17 @@ export async function openProductForm(product, mode, note, onSaved, opts = {}) {
   noteEl.className = 'note' + (note && note.warn ? ' warn' : '');
   noteEl.hidden = !note;
   $('#pf-barcode').textContent = formProduct.barcode ? `Barcode: ${formProduct.barcode}` : '';
+  // „N Buchungen anzeigen“: springt in den Verlauf, gefiltert auf dieses Produkt
+  const hBtn = $('#pf-history');
+  hBtn.hidden = true;
+  if (mode === 'edit' && formProduct.id) {
+    const n = (await db.allEntries()).filter((e) => e.productId === formProduct.id).length;
+    if (n) {
+      hBtn.textContent = `${n} ${n === 1 ? 'Buchung' : 'Buchungen'} anzeigen`;
+      hBtn.hidden = false;
+      hBtn.onclick = () => goHistory(formProduct.id);
+    }
+  }
 
   setVal('name', formProduct.name);
   setVal('brand', formProduct.brand);
@@ -242,7 +263,7 @@ export async function openProductForm(product, mode, note, onSaved, opts = {}) {
   try { ref = await refdb.getRef(formProduct.refId); } catch (_) { /* offline */ }
   // Neues Produkt aus Open Food Facts: passende Referenz über die Kategorie vorbelegen
   if (!ref && mode === 'new' && formProduct.categories) {
-    try { ref = await refdb.refForCategories(formProduct.categories); } catch (_) { /* offline */ }
+    try { ref = await categoryRef(formProduct.name, formProduct.categories); } catch (_) { /* offline */ }
   }
   showRef(ref);
   updateSuggestion();

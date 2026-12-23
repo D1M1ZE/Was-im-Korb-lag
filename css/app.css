@@ -181,6 +181,7 @@ dialog h2:focus { outline: none; }
 
 .list li .kcal.neg { color: var(--danger); }
 .badge.waste { background: transparent; border: 1px solid var(--danger); color: var(--danger); }
+.badge.check { background: var(--warn-bg); color: inherit; }
 .badge.meal { background: transparent; border: 1px solid var(--accent); color: var(--accent); }
 .list.scroll { max-height: 50vh; overflow-y: auto; }
 
@@ -214,6 +215,8 @@ input::placeholder { color: var(--muted); opacity: .7; }
 
 /* Auswertung */
 .chips button.active { background: var(--accent); color: var(--accent-text); }
+#history-search { margin-bottom: 8px; }
+#history-filter p { margin: 0 0 6px; }
 .hseg { display: none; }
 .hseg.active { display: block; }
 .st-period { margin: 4px 0 8px; }

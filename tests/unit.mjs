@@ -233,6 +233,39 @@ ok(!C.plausibility({ kcal: 40, fat: 0, carbs: 2.9, protein: 0.63, fiber: 0.17 },
   !C.plausibility({ kcal: 262, fat: 13, satFat: 4.1, carbs: 26, sugar: 3, fiber: 1.9, protein: 10, salt: 1.28 }).length &&
   !C.plausibility({ kcal: 533, fat: 31, sugar: 49, protein: 7 }).length, 'Plausibilität: Bier (mit Alkohol), Pizza, Schokolade ohne KH-Angabe: kein Hinweis');
 
+// Produkte zum Prüfen (aus dem Backup vom 17.12.2026)
+{
+  const prods = [
+    { id: 'mb', kind: 'barcode', name: 'Milch Brötchen', per100: { kcal: 350, fat: 3.5, carbs: 134.5, protein: 25.25 } },
+    { id: 'pz', kind: 'barcode', name: 'Pizza', refId: 'bls:X912033', per100: { kcal: 262, fat: 13, carbs: 26, protein: 10 } },
+    { id: 'gu', kind: 'loose', name: 'Gurke', refId: 'bls:G520100', per100: {} },
+    { id: 'ig', kind: 'barcode', name: 'Ignoriert', ignored: true, per100: { kcal: 1, carbs: 500 } },
+    { id: 'meal:x', kind: 'meal', name: 'Kantine', per100: {} },
+  ];
+  const ents = [
+    { type: 'purchase', productId: 'mb', date: '2026-12-04', kcal: 2696 },
+    { type: 'purchase', productId: 'mb', date: '2026-12-04', kcal: 1680 },
+    { type: 'purchase', productId: 'pz', date: '2026-12-04', kcal: 838.4 },
+    { type: 'purchase', productId: 'pz', date: '2026-12-04', kcal: 838.4 },
+  ];
+  const chk = C.productChecks(prods, ents);
+  ok(chk.get('mb').length === 3 && chk.get('mb').some((t) => t.includes('04.12. 2× gekauft')) && !chk.has('pz') &&
+    !chk.has('gu') && !chk.has('ig') && !chk.has('meal:x'),
+  'Prüfen: Milchbrötchen (Werte, ohne Verknüpfung, doppelt), 3 gleiche Pizzen nicht');
+}
+{
+  const first = async (q) => ((await refdb.search(q, { mode: 'all', limit: 1 }))[0] || {}).id;
+  ok(await first('Snackster Rote Mini Pflaumen-Tomaten') === 'bls:G561100' &&
+    (await refdb.refForCategories(['en:sauces', 'en:soy-sauces'])).id === 'bls:R143000' &&
+    (await refdb.refForCategories(['en:sauces', 'en:plant-based-mayonnaises'])).id === 'bls:Q991000' &&
+    (await first('vegane Chipotle-Mayo')).startsWith('bls:') && !(await first('vegane Chipotle-Mayo')).includes('Schnitzel'),
+  'Vorschläge: Pflaumen-Tomaten → Tomate, Sojasauce, vegane Mayo');
+  ok(await first('Schweinenackensteaks in Knoblauch Kräutermarinade') === 'bls:U532100' &&
+    (await refdb.categoryMatch(['en:breads'])).generic && !(await refdb.categoryMatch(['en:pizzas'])).generic &&
+    await first('Kernige Dinkel Krüstchen') === 'bls:B710500' && await first('Knusper Griller Geflügelbratwurst') === 'bls:W223100',
+  'Vorschläge: Füllwörter zählen nicht (Schwein Kammsteak statt Knoblauch), Brot/Wurst genauer über den Namen');
+}
+
 // Produkt korrigiert → Buchung neu berechnen
 {
   const mb = { id: 'mb', kind: 'barcode', name: 'Milch Brötchen', grams: 480, edible: 1, per100: { kcal: 561.663, carbs: 134.5 } };

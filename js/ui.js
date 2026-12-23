@@ -13,6 +13,9 @@ export const pct = (x) => `${fmt(x * 100)} %`;
 // Welche Ansicht gerade offen ist (wird von app.js gesetzt)
 export const nav = { view: 'scan', seg: 'loose', hseg: 'days', updateWorker: null, updateRequested: false };
 
+// Verlauf → Buchungen: Suche, Ansicht (nach Tag / nach Produkt), ein Produkt
+export const hfilter = { q: '', mode: 'days', productId: null };
+
 // Wartende neue Version aktivieren; die Seite lädt dann neu (siehe app.js)
 export function applyUpdate() {
   if (!nav.updateWorker) return;
@@ -28,6 +31,16 @@ export function refresh() {
 
 export function anyDialogOpen() {
   return !!document.querySelector('dialog[open]');
+}
+
+// Zum Verlauf mit allen Buchungen eines Produkts
+export function goHistory(productId) {
+  hfilter.productId = productId;
+  hfilter.q = '';
+  hfilter.mode = 'days';
+  document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+  document.querySelector('.tabs button[data-view=history]').click();
+  document.querySelector('[data-hseg=days]').click();
 }
 
 // Zum Tab „Eintragen → Ohne Barcode“, optional mit Suchwort

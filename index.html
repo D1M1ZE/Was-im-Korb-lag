@@ -100,7 +100,20 @@
       </div>
 
       <div id="hseg-days" class="hseg active">
-        <p class="small">Alles, was du gebucht hast. Antippen zum Ändern (Datum, Uhrzeit, Menge) oder Löschen.</p>
+        <p class="small">Alles, was du gebucht hast. Antippen zum Ändern, Löschen oder nochmal Buchen.
+          „Nach Produkt“ zeigt, wie oft du was gekauft hast.</p>
+        <input id="history-search" type="search" placeholder="Buchungen suchen (z. B. Pizza)" aria-label="Buchungen suchen">
+        <div id="history-mode" class="chips" role="group" aria-label="Ansicht">
+          <button type="button" data-hmode="days" class="active">Nach Tag</button>
+          <button type="button" data-hmode="products">Nach Produkt</button>
+        </div>
+        <div id="history-filter" class="note" hidden>
+          <p id="history-filter-text"></p>
+          <div class="row-buttons left">
+            <button type="button" id="history-filter-edit" class="secondary small-btn">Produkt bearbeiten</button>
+            <button type="button" id="history-filter-clear" class="secondary small-btn">Alle Buchungen zeigen</button>
+          </div>
+        </div>
         <div id="history"></div>
       </div>
     </section>
@@ -201,7 +214,8 @@
         <label class="check" id="pf-ignored-row"><input type="checkbox" name="ignored"> Ignorieren (kein Lebensmittel / ~0 kcal)</label>
       </div>
 
-      <p class="small">Änderungen gelten nur für neue Buchungen. <span id="pf-barcode"></span></p>
+      <p class="small">Nach einer Änderung fragt die App, ob bisherige Buchungen neu berechnet werden. <span id="pf-barcode"></span></p>
+      <div class="row-buttons left"><button type="button" id="pf-history" class="secondary small-btn" hidden></button></div>
 
       <div class="actions">
         <button type="button" id="pf-cancel" class="secondary">Abbrechen</button>
@@ -244,8 +258,13 @@
         <label id="ed-spread-label">Verteilt auf (Tage)<input name="spreadDays" type="number" inputmode="numeric" step="1" min="0" max="365" placeholder="–"></label>
       </div>
       <p id="ed-preview" class="preview"></p>
-      <p class="small">Die Nährwerte pro 100 g bleiben wie beim Buchen. Andere Werte fürs Produkt unter
-        „Produkte“ ändern, das gilt dann für neue Buchungen.</p>
+      <p class="small">Die Nährwerte pro 100 g bleiben wie beim Buchen. Falsche Werte? „Produkt bearbeiten“,
+        dann fragt die App, ob sie bisherige Buchungen neu berechnen soll.</p>
+      <div class="row-buttons left">
+        <button type="button" id="ed-product" class="secondary small-btn">Produkt bearbeiten</button>
+        <button type="button" id="ed-again" class="secondary small-btn">Nochmal buchen</button>
+        <button type="button" id="ed-all" class="secondary small-btn">Alle Buchungen davon</button>
+      </div>
       <div class="actions">
         <button type="button" id="ed-delete" class="danger">Löschen</button>
         <button type="button" id="ed-cancel" class="secondary">Abbrechen</button>
